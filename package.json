@@ -1,0 +1,25 @@
+{
+  "name": "lexistar-cn-junior",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN README.md",
+  "description": "LexiStar CN Junior (词灵星穹：精灵进化远征) — China Grade 6 to Junior High (2022 New Curriculum Standard + Zhongkao 2,100 words + 250 phrases + 80 irregular verbs) vocabulary mastery adventure with 3×4 starter evolutions, 12 thematic gyms, FSRS-5, 5-in-1 Purification Review Center, Parent Dashboard + A4 printable dictation sheets, offline US + UK-diff audio & memory-aid BGM.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4178",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "validate:data": "node scripts/validate-schema.mjs",
+    "build:audio": "node scripts/build-audio-sprites.mjs",
+    "build:portable": "node scripts/build-portable.mjs",
+    "process:art": "node scripts/process-art.mjs",
+    "qa:playtest": "node scripts/qa-playtest.mjs"
+  },
+  "dependencies": {
+    "ts-fsrs": "^5.2.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^6.4.5"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.cache/
+.cloudflare/
+release/
+userdata/
+scripts/batches/
+*.log
+.DS_Store
+Thumbs.db

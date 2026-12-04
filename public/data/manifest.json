@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "schema": "lexistar-cn-junior-v1",
+  "license": "CC-BY-SA-4.0 (see public/data/DATA_LICENSE.md)",
+  "packs": [
+    {
+      "id": "tier0-primary",
+      "grade": "G6_Bridge",
+      "label": "小学衔接稳固层",
+      "file": "./data/tier0-primary.json",
+      "count": 550
+    },
+    {
+      "id": "tier1-grade7",
+      "grade": "G7",
+      "label": "初一核心词汇",
+      "file": "./data/tier1-grade7.json",
+      "count": 500
+    },
+    {
+      "id": "tier2-grade8",
+      "grade": "G8",
+      "label": "初二跃迁词汇",
+      "file": "./data/tier2-grade8.json",
+      "count": 550
+    },
+    {
+      "id": "tier3-grade9",
+      "grade": "G9_Zhongkao",
+      "label": "初三中考冲刺词汇",
+      "file": "./data/tier3-grade9.json",
+      "count": 500
+    },
+    {
+      "id": "tier4-phrases",
+      "grade": "Phrases",
+      "label": "中考必考固定短语",
+      "file": "./data/tier4-phrases.json",
+      "count": 250
+    }
+  ],
+  "irregularVerbs": "./data/irregular-verbs.json",
+  "diagnostic": "./data/diagnostic.json",
+  "distractorIndex": "./data/distractor-index.json",
+  "usUkVariants": "./data/us-uk-variants.json",
+  "audioManifest": "./data/audio-manifest.json"
+}
