@@ -695,6 +695,157 @@ button, input, textarea {
 }
 .prompt-sentence-cn { font-size: 0.9rem; color: var(--text-muted); }
 
+/* ---------- Wrong-Answer Bilingual & Instant-Recall Remediation ---------- */
+.cloze-blank-filled {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-weight: 800;
+  color: #fde047;
+  background: rgba(251, 191, 36, 0.16);
+  border-bottom: 2px solid rgba(251, 191, 36, 0.65);
+}
+
+.remediation-sentence-cn {
+  font-size: 0.94rem;
+  color: #dbeafe;
+  background: rgba(56, 189, 248, 0.1);
+  border-left: 3px solid rgba(56, 189, 248, 0.6);
+  padding: 8px 12px;
+  border-radius: 8px;
+  line-height: 1.5;
+}
+
+.remediation-example-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(9, 16, 34, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.remediation-example-en {
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.6;
+  color: #f1f5f9;
+}
+
+.remediation-example-box .remediation-sentence-cn {
+  background: transparent;
+  border-left: none;
+  padding: 0;
+  color: #cbd5e1;
+}
+
+.remediation-spell-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(8, 15, 34, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+}
+
+.rem-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rem-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #bae6fd;
+}
+
+.rem-target-hint {
+  font-size: 0.84rem;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.rem-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rem-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.rem-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.rem-peek-btn,
+.rem-submit-btn {
+  min-height: 52px;
+  flex-shrink: 0;
+}
+
+.rem-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rem-hint-line {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.rem-error-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rem-error-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #fda4af;
+}
+
+.rem-pass-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #a7f3d0;
+  font-size: 0.95rem;
+}
+
+.is-remediation-masked [data-remediation-mask="word"],
+.is-remediation-masked [data-remediation-mask="word"] * {
+  color: transparent !important;
+  text-shadow: none !important;
+  text-decoration-color: transparent !important;
+}
+
+.is-remediation-masked [data-remediation-mask="word"] {
+  background: rgba(56, 189, 248, 0.24) !important;
+  border-color: rgba(56, 189, 248, 0.6) !important;
+  border-radius: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.big-word[data-remediation-mask="word"] {
+  align-self: center;
+  padding: 0 14px;
+}
+
 /* Syllable Color Chips */
 .syl-chip {
   display: inline-block;
@@ -1059,4 +1210,7 @@ button, input, textarea {
   .cal-14-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
   .cal-cell { padding: 6px 2px; font-size: 0.78rem; }
   .a4-grid, .a4-answer-grid { grid-template-columns: 1fr; }
+  .rem-input-row { display: grid; grid-template-columns: 1fr 1fr; }
+  .rem-input { grid-column: 1 / -1; min-height: 52px; }
+  .rem-peek-btn, .rem-submit-btn, .continue-cta { min-height: 52px; width: 100%; }
 }

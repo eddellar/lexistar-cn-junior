@@ -2,7 +2,7 @@ import type { BgmTrackId, DailyGoalTier, EvolutionStage, GradeTier } from './typ
 
 export const GAME_CONFIG = {
   appId: 'lexistar-cn-junior',
-  appVersion: '1.0.0',
+  appVersion: '1.1.0',
   backupPrefix: 'LXS1:',
   storageKey: 'lexistar_cn_junior_save_v1',
   dbName: 'lexistar_cn_junior_db',

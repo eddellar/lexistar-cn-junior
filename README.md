@@ -14,7 +14,7 @@
   **https://lexistar-cn-junior.eddellarus.workers.dev**
   *(纯静态本地存档，访客进度保存在各自浏览器中，互不干扰，支持 `LXS1:` 跨设备转移码)*
 - **📦 Windows 绿色便携版（免装 Node.js，纯离线可玩，进度存 `userdata\save.json`）**：
-  前往右侧 [**Releases → v1.0.0**](https://github.com/eddellar/lexistar-cn-junior/releases/tag/v1.0.0) 下载 `LexiStar-CN-Junior-Portable-v1.0.zip`，解压后双击 `Start-LexiStar.bat` 即玩！
+  前往右侧 [**Releases → v1.1.0**](https://github.com/eddellar/lexistar-cn-junior/releases/tag/v1.1.0) 下载 `LexiStar-CN-Junior-Portable-v1.1.zip`，解压后双击 `Start-LexiStar.bat` 即玩！
 
 ---
 

@@ -4,6 +4,7 @@ import { audioEngine } from '../engine/audio';
 import {
   buildProgressiveSpellingMask,
   countRevealableLetters,
+  gradeManualSpelling,
 } from '../engine/spelling-diff';
 import {
   buildReviewDrillPrompts,
@@ -33,6 +34,18 @@ import {
   renderBgmButton,
   renderSyllableBadge,
 } from './helpers';
+import {
+  bindRemediationEvents,
+  canAdvanceAfterRemediation,
+  createRemediationState,
+  formatFilledClozeSentenceHtml,
+  formatMaskedProseHtml,
+  getRemediationTarget,
+  hasSentenceStemFormat,
+  renderRemediationExampleBoxHtml,
+  renderRemediationSpellBoxHtml,
+  type RemediationState,
+} from './remediation';
 
 export function renderReviewCenter(
   root: HTMLElement,
@@ -67,6 +80,7 @@ export function renderReviewCenter(
   let spLastGrade: ManualSpellingGrade | null = null;
   let spLastPurified = false;
   let spCorrectCount = 0;
+  let spRemState: RemediationState = createRemediationState(false);
 
   // Story-free drill state
   let drFocus: DrillFocusMode = 'mixed';
@@ -77,6 +91,15 @@ export function renderReviewCenter(
   let drLastOk = false;
   let drCorrect = 0;
   let drActive = false;
+  let drRemState: RemediationState = createRemediationState(false);
+
+  let keyHandler: ((e: KeyboardEvent) => void) | null = null;
+  const cleanupKeys = () => {
+    if (keyHandler) {
+      window.removeEventListener('keydown', keyHandler);
+      keyHandler = null;
+    }
+  };
 
   // Audio immersion state
   let lsItems: VocabItem[] = [];
@@ -113,6 +136,7 @@ export function renderReviewCenter(
     spUsedHint = false;
     spLastGrade = null;
     spCorrectCount = 0;
+    spRemState = createRemediationState(false);
 
     lsItems = [...pool];
     lsIdx = 0;
@@ -120,6 +144,8 @@ export function renderReviewCenter(
 
     drActive = false;
     drPrompts = [];
+    drAnswered = false;
+    drRemState = createRemediationState(false);
   };
 
   rebuildQueues();
@@ -235,6 +261,9 @@ export function renderReviewCenter(
       } else {
         const revealMax = countRevealableLetters(item.headword);
         const mask = spReveal > 0 ? buildProgressiveSpellingMask(item.headword, spReveal) : '';
+        const spWrong = Boolean(spLastGrade && !spLastGrade.exactMatch);
+        const spRemTarget = getRemediationTarget({ item, usUkVariants: bundle.usUkVariants });
+        const hasUkSp = audioEngine.hasUkDiffClip(item.id);
         tabBody = `
           <div class="fc-toolbar">
             <span>听写进度：<b>${spIdx + 1} / ${spQueue.length}</b> · 已拼对 ${spCorrectCount}</span>
@@ -244,16 +273,18 @@ export function renderReviewCenter(
             </label>
           </div>
 
-          <div class="card-glass spell-card">
+          <div class="card-glass spell-card ${spWrong && !spRemState.passed && spRemState.masked ? 'is-remediation-masked' : ''}">
             ${
               spAudioOnly && !spLastGrade
                 ? `<div class="blind-audio-hero">🎧 纯听音盲写模式（点击播音直接手打单词）</div>`
                 : `<div class="spell-cn-prompt">${escHtml(item.cn_gloss)} <small>${escHtml(item.pos)}</small></div>
                    <div class="spell-ipa-prompt">${escHtml(item.us_ipa)}</div>`
             }
+            ${spWrong ? renderRemediationExampleBoxHtml(item) : ''}
             <div class="fb-audio-btns center">
               <button class="btn btn-secondary btn-sm" data-play-us="${item.id}">🔊 播美音</button>
               <button class="btn btn-ghost btn-sm" data-play-slow="${item.id}">🐢 0.85x 慢速</button>
+              ${hasUkSp ? `<button class="btn btn-ghost btn-sm" data-play-uk="${item.id}">🇬🇧 英音对比</button>` : ''}
             </div>
 
             ${
@@ -285,20 +316,25 @@ export function renderReviewCenter(
                     </div>
                     <div class="lcs-diff-box">
                       <span class="lcs-label">逐字母核对：</span>
-                      <span class="lcs-segs">
+                      <span class="lcs-segs"${spWrong ? ' data-remediation-mask="word"' : ''}>
                         ${spLastGrade.segments.map((s) => `<span class="lcs-${s.status}">${escHtml(s.text)}</span>`).join('')}
                       </span>
                       ${spLastGrade.variantNote ? `<div class="variant-ok-badge">🌍 ${escHtml(spLastGrade.variantNote)}</div>` : ''}
                     </div>
                     <div class="fb-word-header">
                       <div>
-                        <div class="fb-headword">${escHtml(item.headword)}</div>
-                        <div class="fb-syl-row">${renderSyllableBadge(item)} <span class="fb-ipa">${escHtml(item.us_ipa)}</span></div>
+                        <div class="fb-headword"${spWrong ? ' data-remediation-mask="word"' : ''}>${escHtml(item.headword)}</div>
+                        <div class="fb-syl-row">${spWrong ? `<span data-remediation-mask="word">${renderSyllableBadge(item)}</span>` : renderSyllableBadge(item)} <span class="fb-ipa">${escHtml(item.us_ipa)}</span></div>
                       </div>
                     </div>
                     <div class="fb-meaning"><b>中文：</b>${escHtml(item.cn_gloss)}</div>
-                    <div class="fb-memory-tip">💡 ${escHtml(item.memory_tip)}</div>
-                    <button class="btn btn-primary btn-lg btn-full continue-cta" id="btn-sp-next">下一题 · 继续 →</button>
+                    <div class="fb-memory-tip">💡 ${spWrong ? formatMaskedProseHtml(item.memory_tip, spRemTarget.maskWords) : escHtml(item.memory_tip)}</div>
+                    ${spWrong ? formatWordFormsHtml(item, true) : ''}
+                    ${spWrong && item.us_uk_note ? `<div class="fb-usuk">🌍 <span data-remediation-mask="word">${escHtml(item.us_uk_note)}</span></div>` : ''}
+                    ${spWrong ? renderRemediationSpellBoxHtml(spRemState, spRemTarget.targetHint, 'sp') : ''}
+                    <button class="btn btn-primary btn-lg btn-full continue-cta" id="btn-sp-next" ${spWrong && !spRemState.passed ? 'disabled aria-disabled="true"' : ''}>
+                      ${spWrong && !spRemState.passed ? '🔒 请先完成上方拼写纠错才能继续' : '下一题 · 继续 →'}
+                    </button>
                   </div>`
             }
           </div>`;
@@ -349,17 +385,41 @@ export function renderReviewCenter(
             </div>`;
         } else {
           const item = prompt.item;
-          const isSpell = prompt.format === 'first_letter_cloze' || prompt.format === 'full_spelling';
+          const drWrong = Boolean(drAnswered && !drLastOk);
+          const drRemTarget = getRemediationTarget({ prompt, item, usUkVariants: bundle.usUkVariants });
+          const hasUkDr = audioEngine.hasUkDiffClip(item.id);
+          const isEnglishChoiceFormat =
+            prompt.format === 'cloze_choice' ||
+            prompt.format === 'word_form_forge' ||
+            prompt.format === 'confusable_duel';
+          const maskBannerAnswer =
+            prompt.format !== 'audio_to_cn' && prompt.format !== 'en_to_cn_context';
           tabBody = `
-            <div class="card-glass prompt-card">
+            <div class="card-glass prompt-card ${drWrong && !drRemState.passed && drRemState.masked ? 'is-remediation-masked' : ''}">
               <div class="prompt-header-row">
                 <span class="format-tag">${escHtml(prompt.promptHeading)} (${drIdx + 1}/${drPrompts.length})</span>
-                <button class="btn btn-secondary btn-sm" data-play-us="${item.id}">🔊 美音</button>
+                <div class="prompt-audio-row">
+                  <button class="btn btn-secondary btn-sm" data-play-us="${item.id}">🔊 美音</button>
+                  <button class="btn btn-ghost btn-sm" data-play-slow="${item.id}">🐢 0.85x</button>
+                  ${hasUkDr ? `<button class="btn btn-ghost btn-sm" data-play-uk="${item.id}">🇬🇧 英音</button>` : ''}
+                </div>
               </div>
               <div class="prompt-stem">
-                <div class="prompt-instruction">${escHtml(prompt.stem)}</div>
-                ${prompt.sentence ? `<div class="prompt-sentence">${escHtml(prompt.sentence)}</div>` : ''}
-                ${prompt.sentenceCn ? `<div class="prompt-sentence-cn">${escHtml(prompt.sentenceCn)}</div>` : ''}
+                ${
+                  prompt.format === 'audio_to_cn' || prompt.format === 'en_to_cn_context'
+                    ? `<div class="big-word"${drWrong ? ' data-remediation-mask="word"' : ''}>${escHtml(prompt.stem)}</div>`
+                    : `<div class="prompt-instruction">${escHtml(prompt.stem)}</div>
+                       ${prompt.stemHint ? `<div class="prompt-subhint">${escHtml(prompt.stemHint)}</div>` : ''}`
+                }
+                ${
+                  drWrong && hasSentenceStemFormat(prompt.format)
+                    ? `<div class="prompt-sentence">${formatFilledClozeSentenceHtml(item.cloze.sentence, item.cloze.answer, true, prompt.format === 'en_to_cn_context')}</div>
+                       <div class="prompt-sentence-cn remediation-sentence-cn" data-remediation="sentence-cn">${escHtml(item.cloze.cn_translation)}</div>`
+                    : drWrong
+                      ? renderRemediationExampleBoxHtml(item)
+                      : `${prompt.sentence ? `<div class="prompt-sentence">${escHtml(prompt.sentence)}</div>` : ''}
+                         ${prompt.sentenceCn ? `<div class="prompt-sentence-cn">${escHtml(prompt.sentenceCn)}</div>` : ''}`
+                }
               </div>
               ${
                 !drAnswered
@@ -373,15 +433,46 @@ export function renderReviewCenter(
                           .join('')}
                       </div>`
                     : `<form id="dr-spell-form" class="manual-spell-form" autocomplete="off">
-                        <input type="text" id="dr-spell-input" class="spell-input" placeholder="输入完整单词…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+                        <input type="text" id="dr-spell-input" class="spell-input" placeholder="输入完整单词…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="latin" />
                         <button type="submit" class="btn btn-primary">⚡ 提交答案</button>
                       </form>`
                   : `
+                    ${
+                      drWrong && prompt.choices
+                        ? `<div class="choice-grid">
+                            ${prompt.choices
+                              .map((c, i) => {
+                                const cls = c.isCorrect ? 'is-correct' : 'is-muted';
+                                const lbl =
+                                  c.isCorrect && isEnglishChoiceFormat
+                                    ? `<span data-remediation-mask="word">${escHtml(c.label)}</span>`
+                                    : escHtml(c.label);
+                                return `<button class="choice-btn ${cls}" disabled><span class="choice-key">${i + 1}</span><span>${lbl}</span></button>`;
+                              })
+                              .join('')}
+                          </div>`
+                        : ''
+                    }
                     <div class="feedback-panel ${drLastOk ? 'is-ok' : 'is-wrong'}">
-                      <div class="fb-banner"><strong>${drLastOk ? '✅ 回答正确！' : `📌 正确答案：${escHtml(prompt.correctAnswer)}`}</strong></div>
-                      <div class="fb-headword">${escHtml(item.headword)} <span class="fb-ipa">${escHtml(item.us_ipa)}</span></div>
-                      <div class="fb-meaning">${escHtml(item.cn_gloss)} · 💡 ${escHtml(item.memory_tip)}</div>
-                      <button class="btn btn-primary btn-lg btn-full continue-cta" id="btn-dr-next">下一题 · 继续 →</button>
+                      <div class="fb-banner"><strong>${
+                        drLastOk
+                          ? '✅ 回答正确！'
+                          : `📌 正确答案：${maskBannerAnswer ? `<span data-remediation-mask="word">${escHtml(prompt.correctAnswer)}</span>` : escHtml(prompt.correctAnswer)}`
+                      }</strong></div>
+                      <div class="fb-headword">${drWrong ? `<span data-remediation-mask="word">${escHtml(item.headword)}</span>` : escHtml(item.headword)} <span class="fb-ipa">${escHtml(item.us_ipa)}</span></div>
+                      <div class="fb-syl-row">${drWrong ? `<span data-remediation-mask="word">${renderSyllableBadge(item)}</span>` : renderSyllableBadge(item)}</div>
+                      <div class="fb-meaning">${escHtml(item.cn_gloss)} · 💡 ${drWrong ? formatMaskedProseHtml(item.memory_tip, drRemTarget.maskWords) : escHtml(item.memory_tip)}</div>
+                      ${drWrong ? formatWordFormsHtml(item, true) : ''}
+                      ${
+                        drWrong && item.collocations.length > 0
+                          ? `<div class="fb-colls"><b>常考搭配：</b>${item.collocations.map((c) => `<span class="coll-tag" data-remediation-mask="word">${escHtml(c)}</span>`).join('')}</div>`
+                          : ''
+                      }
+                      ${drWrong && item.us_uk_note ? `<div class="fb-usuk">🌍 <span data-remediation-mask="word">${escHtml(item.us_uk_note)}</span></div>` : ''}
+                      ${drWrong ? renderRemediationSpellBoxHtml(drRemState, drRemTarget.targetHint, 'dr') : ''}
+                      <button class="btn btn-primary btn-lg btn-full continue-cta" id="btn-dr-next" ${drWrong && !drRemState.passed ? 'disabled aria-disabled="true"' : ''}>
+                        ${drWrong && !drRemState.passed ? '🔒 请先完成上方拼写纠错才能继续' : '下一题 · 继续 →'}
+                      </button>
                     </div>`
               }
             </div>`;
@@ -565,6 +656,7 @@ export function renderReviewCenter(
     bindBgmPopoverEvents(root, save);
 
     root.querySelector('#btn-rev-back')?.addEventListener('click', () => {
+      cleanupKeys();
       stopListenLoop();
       onBack();
     });
@@ -673,9 +765,13 @@ export function renderReviewCenter(
       const res = gradeReviewManualSpelling(item, '', true, save, bundle);
       spLastGrade = res.grade;
       spLastPurified = res.purifiedMist;
+      spRemState = createRemediationState(true);
       const insertAt = Math.min(spQueue.length, spIdx + 4);
       spQueue.splice(insertAt, 0, item);
       audioEngine.playSfx('wrong');
+      window.setTimeout(() => {
+        void audioEngine.playWordUs(item.id, item.headword, save.profile.speechRate || 1);
+      }, 180);
       draw();
     });
     root.querySelector('#rev-spell-form')?.addEventListener('submit', (e) => {
@@ -687,21 +783,45 @@ export function renderReviewCenter(
       spLastGrade = res.grade;
       spLastPurified = res.purifiedMist;
       if (res.grade.exactMatch) {
+        spRemState = createRemediationState(false);
         spCorrectCount += 1;
         audioEngine.playSfx(res.purifiedMist ? 'purify' : 'correct');
         if (res.purifiedMist) fxCanvas.burst('#34d399', 26, 0.35);
       } else {
+        spRemState = createRemediationState(true);
         const insertAt = Math.min(spQueue.length, spIdx + 4);
         spQueue.splice(insertAt, 0, item);
         audioEngine.playSfx('wrong');
+        window.setTimeout(() => {
+          void audioEngine.playWordUs(item.id, item.headword, save.profile.speechRate || 1);
+        }, 180);
       }
       draw();
     });
+    if (activeTab === 'spelling' && spLastGrade && !spLastGrade.exactMatch && spQueue[spIdx]) {
+      const spItem = spQueue[spIdx];
+      const spTarget = getRemediationTarget({ item: spItem, usUkVariants: bundle.usUkVariants });
+      bindRemediationEvents({
+        root,
+        cardSelector: '.spell-card',
+        nextBtnSelector: '#btn-sp-next',
+        nextReadyLabel: '下一题 · 继续 →',
+        prefix: 'sp',
+        state: spRemState,
+        item: spItem,
+        expectedTarget: spTarget.expectedTarget,
+        acceptedForms: spTarget.acceptedForms,
+        usUkVariants: bundle.usUkVariants,
+        speechRate: save.profile.speechRate || 1,
+      });
+    }
     root.querySelector('#btn-sp-next')?.addEventListener('click', () => {
+      if (!canAdvanceAfterRemediation(spRemState)) return;
       spIdx += 1;
       spReveal = 0;
       spUsedHint = false;
       spLastGrade = null;
+      spRemState = createRemediationState(false);
       draw();
       const next = spQueue[spIdx];
       if (next && save.profile.autoPlayAudio) {
@@ -729,10 +849,12 @@ export function renderReviewCenter(
       drCorrect = 0;
       drAnswered = false;
       drActive = true;
+      drRemState = createRemediationState(false);
       draw();
     });
     root.querySelector('#btn-dr-reset')?.addEventListener('click', () => {
       drActive = false;
+      drRemState = createRemediationState(false);
       draw();
     });
     root.querySelectorAll<HTMLButtonElement>('[data-dr-choice]').forEach((b) =>
@@ -742,7 +864,15 @@ export function renderReviewCenter(
         const ok = b.dataset.drChoice === '1';
         drAnswered = true;
         drLastOk = ok;
-        if (ok) drCorrect += 1;
+        if (ok) {
+          drCorrect += 1;
+          drRemState = createRemediationState(false);
+        } else {
+          drRemState = createRemediationState(true);
+          window.setTimeout(() => {
+            void audioEngine.playWordUs(p.item.id, p.item.headword, save.profile.speechRate || 1);
+          }, 180);
+        }
         recordReviewDrillAnswer(p, ok, false, save, false);
         audioEngine.playSfx(ok ? 'correct' : 'wrong');
         draw();
@@ -754,18 +884,47 @@ export function renderReviewCenter(
       e.preventDefault();
       const p = drPrompts[drIdx];
       if (!p || drAnswered) return;
-      const val = (drSpellInput?.value || '').trim().toLowerCase();
-      const ok = p.acceptedAnswers.some((a) => a.trim().toLowerCase() === val);
+      const val = drSpellInput?.value || '';
+      if (!val.trim()) return;
+      const grade = gradeManualSpelling(val, p.correctAnswer, p.acceptedAnswers, bundle.usUkVariants);
+      const ok = grade.exactMatch;
       drAnswered = true;
       drLastOk = ok;
-      if (ok) drCorrect += 1;
+      if (ok) {
+        drCorrect += 1;
+        drRemState = createRemediationState(false);
+      } else {
+        drRemState = createRemediationState(true);
+        window.setTimeout(() => {
+          void audioEngine.playWordUs(p.item.id, p.item.headword, save.profile.speechRate || 1);
+        }, 180);
+      }
       recordReviewDrillAnswer(p, ok, false, save, true);
       audioEngine.playSfx(ok ? 'correct' : 'wrong');
       draw();
     });
+    if (activeTab === 'drill' && drActive && drAnswered && !drLastOk && drPrompts[drIdx]) {
+      const drP = drPrompts[drIdx];
+      const drTarget = getRemediationTarget({ prompt: drP, item: drP.item, usUkVariants: bundle.usUkVariants });
+      bindRemediationEvents({
+        root,
+        cardSelector: '.prompt-card',
+        nextBtnSelector: '#btn-dr-next',
+        nextReadyLabel: '下一题 · 继续 →',
+        prefix: 'dr',
+        state: drRemState,
+        item: drP.item,
+        expectedTarget: drTarget.expectedTarget,
+        acceptedForms: drTarget.acceptedForms,
+        usUkVariants: bundle.usUkVariants,
+        speechRate: save.profile.speechRate || 1,
+      });
+    }
     root.querySelector('#btn-dr-next')?.addEventListener('click', () => {
+      if (!canAdvanceAfterRemediation(drRemState)) return;
       drIdx += 1;
       drAnswered = false;
+      drRemState = createRemediationState(false);
       draw();
     });
 
@@ -827,9 +986,57 @@ export function renderReviewCenter(
       }
     });
     root.querySelector('#btn-wb-verbs')?.addEventListener('click', () => {
+      cleanupKeys();
       stopListenLoop();
       onOpenVerbs();
     });
+
+    cleanupKeys();
+    keyHandler = (e: KeyboardEvent) => {
+      const activeTag = (document.activeElement?.tagName || '').toLowerCase();
+      const typing = activeTag === 'input' || activeTag === 'textarea';
+      if (typing) return;
+
+      if (activeTab === 'spelling' && spLastGrade) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (!canAdvanceAfterRemediation(spRemState)) return;
+          root.querySelector<HTMLButtonElement>('#btn-sp-next')?.click();
+        } else if (e.key.toLowerCase() === 'r') {
+          const it = spQueue[spIdx];
+          if (it) {
+            e.preventDefault();
+            void audioEngine.playWordUs(it.id, it.headword, save.profile.speechRate || 1);
+          }
+        }
+        return;
+      }
+
+      if (activeTab === 'drill' && drActive && drPrompts[drIdx]) {
+        const curP = drPrompts[drIdx];
+        if (drAnswered) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (!canAdvanceAfterRemediation(drRemState)) return;
+            root.querySelector<HTMLButtonElement>('#btn-dr-next')?.click();
+          } else if (e.key.toLowerCase() === 'r') {
+            e.preventDefault();
+            void audioEngine.playWordUs(curP.item.id, curP.item.headword, save.profile.speechRate || 1);
+          }
+          return;
+        }
+        if (e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          void audioEngine.playWordUs(curP.item.id, curP.item.headword, save.profile.speechRate || 1);
+          return;
+        }
+        if (curP.choices && ['1', '2', '3', '4'].includes(e.key)) {
+          const idx = Number(e.key) - 1;
+          root.querySelectorAll<HTMLButtonElement>('[data-dr-choice]')[idx]?.click();
+        }
+      }
+    };
+    window.addEventListener('keydown', keyHandler);
   };
 
   draw();

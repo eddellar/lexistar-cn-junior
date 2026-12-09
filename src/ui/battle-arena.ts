@@ -26,6 +26,18 @@ import {
   renderBgmButton,
   renderSyllableBadge,
 } from './helpers';
+import {
+  bindRemediationEvents,
+  canAdvanceAfterRemediation,
+  createRemediationState,
+  formatFilledClozeSentenceHtml,
+  formatMaskedProseHtml,
+  getRemediationTarget,
+  hasSentenceStemFormat,
+  renderRemediationExampleBoxHtml,
+  renderRemediationSpellBoxHtml,
+  type RemediationState,
+} from './remediation';
 
 export function renderBattleArena(
   root: HTMLElement,
@@ -47,6 +59,7 @@ export function renderBattleArena(
   let usedHint = false;
   let assembledIndices: number[] = [];
   let forceKeyboardForSyllable = false;
+  let remState: RemediationState = createRemediationState(false);
   let outcome: BattleOutcomeSummary | null = null;
   let keyHandler: ((e: KeyboardEvent) => void) | null = null;
 
@@ -69,6 +82,7 @@ export function renderBattleArena(
     usedHint = false;
     assembledIndices = [];
     forceKeyboardForSyllable = false;
+    remState = createRemediationState(false);
   };
 
   const renderOutcome = (res: BattleOutcomeSummary) => {
@@ -176,8 +190,16 @@ export function renderBattleArena(
       (prompt.format === 'syllable_spell' && forceKeyboardForSyllable);
     const hasUkDiff = audioEngine.hasUkDiffClip(item.id);
     const revealMax = countRevealableLetters(prompt.correctAnswer);
+    const isWrong = Boolean(session.answeredCurrent && session.lastResult && !session.lastResult.correct);
+    const remTarget = getRemediationTarget({ prompt, item, usUkVariants: bundle.usUkVariants });
+    const isEnglishChoiceFormat =
+      prompt.format === 'cloze_choice' ||
+      prompt.format === 'word_form_forge' ||
+      prompt.format === 'confusable_duel';
+    const nextReadyLabel =
+      session.cursor + 1 >= session.queue.length ? '🏆 查看本场战报 →' : '下一题 · 继续 → (Enter / 空格)';
 
-    // Build interactive question area when unanswered
+    // Build interactive question area (or disabled answered choice review)
     let interactionHtml = '';
     if (!session.answeredCurrent) {
       if (prompt.choices && prompt.choices.length > 0) {
@@ -244,6 +266,27 @@ export function renderBattleArena(
             </div>
           </form>`;
       }
+    } else if (prompt.choices && prompt.choices.length > 0 && isWrong) {
+      interactionHtml = `
+        <div class="choice-grid">
+          ${prompt.choices
+            .map((c, idx) => {
+              const cls = c.isCorrect ? 'is-correct' : 'is-muted';
+              const labelHtml =
+                c.isCorrect && isEnglishChoiceFormat
+                  ? `<span data-remediation-mask="word">${escHtml(c.label)}</span>`
+                  : escHtml(c.label);
+              return `
+                <button class="choice-btn ${cls}" disabled>
+                  <span class="choice-key">${idx + 1}</span>
+                  <span class="choice-main">
+                    <span>${labelHtml}</span>
+                    ${c.sublabel ? `<small class="choice-pos">${escHtml(c.sublabel)}</small>` : ''}
+                  </span>
+                </button>`;
+            })
+            .join('')}
+        </div>`;
     }
 
     // Build permanent post-answer review card (manual Continue!)
@@ -253,7 +296,7 @@ export function renderBattleArena(
       const diffHtml = r.spellingGrade
         ? `<div class="lcs-diff-box">
             <span class="lcs-label">拼写核对：</span>
-            <span class="lcs-segs">
+            <span class="lcs-segs"${isWrong ? ' data-remediation-mask="word"' : ''}>
               ${r.spellingGrade.segments
                 .map((seg) => `<span class="lcs-${seg.status}">${escHtml(seg.text)}</span>`)
                 .join('')}
@@ -271,7 +314,12 @@ export function renderBattleArena(
           ? `<div class="fb-conf-box">
               <b>⚠️ 易混对比：</b>
               ${item.confusables
-                .map((c) => `<span><code>${escHtml(c.word)}</code>（${escHtml(c.cn)}）— ${escHtml(c.diff_note)}</span>`)
+                .map((c) => {
+                  const wordHtml = isWrong ? formatMaskedProseHtml(c.word, remTarget.maskWords) : escHtml(c.word);
+                  const cnHtml = isWrong ? formatMaskedProseHtml(c.cn, remTarget.maskWords) : escHtml(c.cn);
+                  const noteHtml = isWrong ? formatMaskedProseHtml(c.diff_note, remTarget.maskWords) : escHtml(c.diff_note);
+                  return `<span><code>${wordHtml}</code>（${cnHtml}）— ${noteHtml}</span>`;
+                })
                 .join('<br/>')}
             </div>`
           : '';
@@ -288,15 +336,15 @@ export function renderBattleArena(
                   : '🌀 没关系，已将它收入迷雾队列，几题后会再考一次帮你拿下！'
               }
             </strong>
-            ${r.trapNote ? `<div class="trap-alert">💡 错选辨析：${escHtml(r.trapNote)}</div>` : ''}
+            ${r.trapNote ? `<div class="trap-alert">💡 错选辨析：${isWrong ? formatMaskedProseHtml(r.trapNote, remTarget.maskWords) : escHtml(r.trapNote)}</div>` : ''}
           </div>
 
           ${diffHtml}
 
           <div class="fb-word-header">
             <div>
-              <div class="fb-headword">${escHtml(item.headword)} <span class="fb-pos">${escHtml(item.pos)}</span></div>
-              <div class="fb-syl-row">${renderSyllableBadge(item)} <span class="fb-ipa">${escHtml(item.us_ipa)}${item.uk_ipa ? ` · UK ${escHtml(item.uk_ipa)}` : ''}</span></div>
+              <div class="fb-headword">${isWrong ? `<span data-remediation-mask="word">${escHtml(item.headword)}</span>` : escHtml(item.headword)} <span class="fb-pos">${escHtml(item.pos)}</span></div>
+              <div class="fb-syl-row">${isWrong ? `<span data-remediation-mask="word">${renderSyllableBadge(item)}</span>` : renderSyllableBadge(item)} <span class="fb-ipa">${escHtml(item.us_ipa)}${item.uk_ipa ? ` · UK ${escHtml(item.uk_ipa)}` : ''}</span></div>
             </div>
             <div class="fb-audio-btns">
               <button class="btn btn-secondary btn-sm" data-audio="us">🔊 美音 (R)</button>
@@ -307,28 +355,30 @@ export function renderBattleArena(
 
           <div class="fb-meaning">
             <div><b>中文释义：</b>${escHtml(item.cn_gloss)}</div>
-            <div class="fb-en-gloss"><b>英文释义：</b>${escHtml(item.en_gloss)}</div>
+            <div class="fb-en-gloss"><b>英文释义：</b>${isWrong ? formatMaskedProseHtml(item.en_gloss, remTarget.maskWords) : escHtml(item.en_gloss)}</div>
           </div>
 
-          <div class="fb-memory-tip">💡 <b>速记口诀：</b>${escHtml(item.memory_tip)}</div>
+          <div class="fb-memory-tip">💡 <b>速记口诀：</b>${isWrong ? formatMaskedProseHtml(item.memory_tip, remTarget.maskWords) : escHtml(item.memory_tip)}</div>
 
-          ${formatWordFormsHtml(item)}
+          ${formatWordFormsHtml(item, isWrong)}
 
           <div class="fb-example">
-            <div><b>中考例句：</b>${escHtml(item.cloze.sentence.replace('_____', item.cloze.answer))}</div>
+            <div><b>中考例句：</b>${isWrong ? formatFilledClozeSentenceHtml(item.cloze.sentence, item.cloze.answer, true) : escHtml(item.cloze.sentence.replace('_____', item.cloze.answer))}</div>
             <div class="fb-example-cn">${escHtml(item.cloze.cn_translation)}</div>
           </div>
 
           ${
             item.collocations.length > 0
-              ? `<div class="fb-colls"><b>常考搭配：</b>${item.collocations.map((c) => `<span class="coll-tag">${escHtml(c)}</span>`).join('')}</div>`
+              ? `<div class="fb-colls"><b>常考搭配：</b>${item.collocations.map((c) => `<span class="coll-tag"${isWrong ? ' data-remediation-mask="word"' : ''}>${escHtml(c)}</span>`).join('')}</div>`
               : ''
           }
-          ${item.us_uk_note ? `<div class="fb-usuk">🌍 ${escHtml(item.us_uk_note)}</div>` : ''}
+          ${item.us_uk_note ? `<div class="fb-usuk">🌍 ${isWrong ? `<span data-remediation-mask="word">${escHtml(item.us_uk_note)}</span>` : escHtml(item.us_uk_note)}</div>` : ''}
           ${confHtml}
 
-          <button class="btn btn-primary btn-lg btn-full continue-cta" id="btn-battle-next">
-            ${session.cursor + 1 >= session.queue.length ? '🏆 查看本场战报 →' : '下一题 · 继续 → (Enter / 空格)'}
+          ${isWrong ? renderRemediationSpellBoxHtml(remState, remTarget.targetHint, 'battle') : ''}
+
+          <button class="btn btn-primary btn-lg btn-full continue-cta" id="btn-battle-next" ${isWrong && !remState.passed ? 'disabled aria-disabled="true"' : ''}>
+            ${isWrong && !remState.passed ? '🔒 请先完成上方拼写纠错才能继续' : nextReadyLabel}
           </button>
         </div>
       `;
@@ -368,7 +418,7 @@ export function renderBattleArena(
           </div>
         </section>
 
-        <section class="prompt-card card-glass">
+        <section class="prompt-card card-glass ${isWrong && !remState.passed && remState.masked ? 'is-remediation-masked' : ''}">
           <div class="prompt-header-row">
             <span class="format-tag">${escHtml(prompt.promptHeading)}</span>
             <div class="prompt-audio-row">
@@ -381,24 +431,27 @@ export function renderBattleArena(
           <div class="prompt-stem">
             ${
               prompt.format === 'audio_to_cn' || prompt.format === 'en_to_cn_context'
-                ? `<div class="big-word">${escHtml(prompt.stem)}</div>
-                   ${save.profile.showSyllablesInBattle ? `<div class="prompt-syl-line">${renderSyllableBadge(item)} <span class="muted-ipa">${escHtml(item.us_ipa)}</span></div>` : ''}`
+                ? `<div class="big-word"${isWrong ? ' data-remediation-mask="word"' : ''}>${escHtml(prompt.stem)}</div>
+                   ${save.profile.showSyllablesInBattle ? `<div class="prompt-syl-line">${isWrong ? `<span data-remediation-mask="word">${renderSyllableBadge(item)}</span>` : renderSyllableBadge(item)} <span class="muted-ipa">${escHtml(item.us_ipa)}</span></div>` : ''}`
                 : `<div class="prompt-instruction">${escHtml(prompt.stem)}</div>
                    ${prompt.stemHint ? `<div class="prompt-subhint">${escHtml(prompt.stemHint)}</div>` : ''}`
             }
             ${
-              prompt.sentence
-                ? `<div class="prompt-sentence">${escHtml(prompt.sentence)}</div>`
-                : ''
-            }
-            ${
-              prompt.sentenceCn &&
-              (prompt.format === 'cloze_choice' ||
-                prompt.format === 'first_letter_cloze' ||
-                prompt.format === 'full_spelling' ||
-                prompt.format === 'confusable_duel')
-                ? `<div class="prompt-sentence-cn">${escHtml(prompt.sentenceCn)}</div>`
-                : ''
+              isWrong && hasSentenceStemFormat(prompt.format)
+                ? `<div class="prompt-sentence">${formatFilledClozeSentenceHtml(item.cloze.sentence, item.cloze.answer, true, prompt.format === 'en_to_cn_context')}</div>
+                   <div class="prompt-sentence-cn remediation-sentence-cn" data-remediation="sentence-cn">${escHtml(item.cloze.cn_translation)}</div>`
+                : isWrong
+                  ? renderRemediationExampleBoxHtml(item)
+                  : `${prompt.sentence ? `<div class="prompt-sentence">${escHtml(prompt.sentence)}</div>` : ''}
+                     ${
+                       prompt.sentenceCn &&
+                       (prompt.format === 'cloze_choice' ||
+                         prompt.format === 'first_letter_cloze' ||
+                         prompt.format === 'full_spelling' ||
+                         prompt.format === 'confusable_duel')
+                         ? `<div class="prompt-sentence-cn">${escHtml(prompt.sentenceCn)}</div>`
+                         : ''
+                     }`
             }
           </div>
 
@@ -436,7 +489,9 @@ export function renderBattleArena(
             audioEngine.playSfx(session.lastResult.purifiedMist ? 'purify' : 'attack');
             fxCanvas.burst(starter.accentColor, 26, 0.32);
           } else {
+            remState = createRemediationState(true);
             audioEngine.playSfx('wrong');
+            window.setTimeout(() => playCurrentAudio(false), 180);
           }
           draw(false);
         });
@@ -469,7 +524,9 @@ export function renderBattleArena(
           audioEngine.playSfx('attack');
           fxCanvas.burst(starter.accentColor, 26, 0.32);
         } else {
+          remState = createRemediationState(true);
           audioEngine.playSfx('wrong');
+          window.setTimeout(() => playCurrentAudio(false), 180);
         }
         draw(false);
       });
@@ -486,7 +543,9 @@ export function renderBattleArena(
       });
       root.querySelector('#btn-give-up')?.addEventListener('click', () => {
         submitBattleSpelling(session, '', true, save, bundle);
+        remState = createRemediationState(true);
         audioEngine.playSfx('wrong');
+        window.setTimeout(() => playCurrentAudio(false), 180);
         draw(false);
       });
       root.querySelector('#battle-spell-form')?.addEventListener('submit', (e) => {
@@ -498,12 +557,31 @@ export function renderBattleArena(
           audioEngine.playSfx('attack');
           fxCanvas.burst(starter.accentColor, 26, 0.32);
         } else {
+          remState = createRemediationState(true);
           audioEngine.playSfx('wrong');
+          window.setTimeout(() => playCurrentAudio(false), 180);
         }
         draw(false);
       });
     } else {
+      if (isWrong) {
+        bindRemediationEvents({
+          root,
+          cardSelector: '.prompt-card',
+          nextBtnSelector: '#btn-battle-next',
+          nextReadyLabel,
+          prefix: 'battle',
+          state: remState,
+          item,
+          expectedTarget: remTarget.expectedTarget,
+          acceptedForms: remTarget.acceptedForms,
+          usUkVariants: bundle.usUkVariants,
+          speechRate: save.profile.speechRate || 1,
+        });
+      }
+
       root.querySelector('#btn-battle-next')?.addEventListener('click', () => {
+        if (!canAdvanceAfterRemediation(remState)) return;
         const hasMore = advanceBattleStep(session);
         resetPromptLocalState();
         if (!hasMore) {
@@ -518,10 +596,12 @@ export function renderBattleArena(
     keyHandler = (e: KeyboardEvent) => {
       const activeTag = (document.activeElement?.tagName || '').toLowerCase();
       const typing = activeTag === 'input' || activeTag === 'textarea';
+      if (typing) return;
 
       if (session.answeredCurrent) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          if (!canAdvanceAfterRemediation(remState)) return;
           root.querySelector<HTMLButtonElement>('#btn-battle-next')?.click();
         } else if (e.key.toLowerCase() === 'r') {
           e.preventDefault();
@@ -530,13 +610,13 @@ export function renderBattleArena(
         return;
       }
 
-      if (!typing && e.key.toLowerCase() === 'r') {
+      if (e.key.toLowerCase() === 'r') {
         e.preventDefault();
         playCurrentAudio(false);
         return;
       }
 
-      if (!typing && !isSpellingMode && ['1', '2', '3', '4'].includes(e.key)) {
+      if (!isSpellingMode && ['1', '2', '3', '4'].includes(e.key)) {
         const idx = Number(e.key) - 1;
         const btn = root.querySelectorAll<HTMLButtonElement>('[data-choice-id]')[idx];
         btn?.click();

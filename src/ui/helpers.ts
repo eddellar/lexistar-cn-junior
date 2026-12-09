@@ -78,18 +78,19 @@ export function bindBgmPopoverEvents(root: HTMLElement, save: SaveData, onChange
   document.addEventListener('click', closeOnce, { once: true });
 }
 
-export function formatWordFormsHtml(item: VocabItem): string {
+export function formatWordFormsHtml(item: VocabItem, maskWords = false): string {
   const wf = item.word_forms;
   if (!wf) return '';
+  const maskAttr = maskWords ? ' data-remediation-mask="word"' : '';
   const chips: string[] = [];
-  if (wf.plural) chips.push(`复数: <b>${escHtml(wf.plural)}</b>`);
-  if (wf.past) chips.push(`过去式: <b>${escHtml(wf.past)}</b>`);
-  if (wf.pp) chips.push(`过去分词: <b>${escHtml(wf.pp)}</b>`);
-  if (wf.ing) chips.push(`现在分词: <b>${escHtml(wf.ing)}</b>`);
-  if (wf.comparative) chips.push(`比较级: <b>${escHtml(wf.comparative)}</b>`);
-  if (wf.superlative) chips.push(`最高级: <b>${escHtml(wf.superlative)}</b>`);
+  if (wf.plural) chips.push(`复数: <b${maskAttr}>${escHtml(wf.plural)}</b>`);
+  if (wf.past) chips.push(`过去式: <b${maskAttr}>${escHtml(wf.past)}</b>`);
+  if (wf.pp) chips.push(`过去分词: <b${maskAttr}>${escHtml(wf.pp)}</b>`);
+  if (wf.ing) chips.push(`现在分词: <b${maskAttr}>${escHtml(wf.ing)}</b>`);
+  if (wf.comparative) chips.push(`比较级: <b${maskAttr}>${escHtml(wf.comparative)}</b>`);
+  if (wf.superlative) chips.push(`最高级: <b${maskAttr}>${escHtml(wf.superlative)}</b>`);
   if (wf.derivatives && wf.derivatives.length > 0) {
-    chips.push(`派生词: <b>${wf.derivatives.map(escHtml).join(' / ')}</b>`);
+    chips.push(`派生词: <b${maskAttr}>${wf.derivatives.map(escHtml).join(' / ')}</b>`);
   }
   if (chips.length === 0) return '';
   return `<div class="forms-strip">${chips.map((c) => `<span class="form-pill">${c}</span>`).join('')}</div>`;

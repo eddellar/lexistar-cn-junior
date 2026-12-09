@@ -12,7 +12,7 @@ const PORTABLE_SRC_DIR = path.join(ROOT_DIR, 'portable');
 const RELEASE_DIR = path.join(ROOT_DIR, 'release');
 const STAGE_DIR = path.join(RELEASE_DIR, 'LexiStar-CN-Junior-Portable');
 const CF_WEB_DIR = path.join(RELEASE_DIR, 'cf-web');
-const ZIP_PATH = path.join(RELEASE_DIR, 'LexiStar-CN-Junior-Portable-v1.0.zip');
+const ZIP_PATH = path.join(RELEASE_DIR, 'LexiStar-CN-Junior-Portable-v1.1.zip');
 
 function assertExists(p, hint) {
   if (!fs.existsSync(p)) {
