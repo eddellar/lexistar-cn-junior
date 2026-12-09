@@ -84,7 +84,7 @@ async function runQa() {
   if (!edgeBin) throw new Error('Edge browser not found');
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lexistar-qa-'));
-  const cdpPort = 9358;
+  const cdpPort = 9400 + (process.pid % 400);
   const edge = spawn(
     edgeBin,
     [
@@ -128,6 +128,12 @@ async function runQa() {
 
     let idSeq = 1;
     const pending = new Map();
+    ws.addEventListener('close', () => {
+      for (const { reject } of pending.values()) {
+        reject(new Error('CDP WebSocket closed unexpectedly'));
+      }
+      pending.clear();
+    });
     ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(String(ev.data));
       if (msg.id && pending.has(msg.id)) {
