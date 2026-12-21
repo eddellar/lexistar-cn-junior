@@ -1221,3 +1221,61 @@ button, input, textarea {
   .rem-input { grid-column: 1 / -1; min-height: 52px; }
   .rem-peek-btn, .rem-submit-btn, .continue-cta { min-height: 52px; width: 100%; }
 }
+
+/* Edde Unified Auth & Cloud Sync Bar */
+.edde-auth-bar {
+  display: flex;
+  justify-content: flex-end;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 8px 16px 0;
+}
+
+.edde-auth-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  font-size: 0.82rem;
+  color: #f8fafc;
+  backdrop-filter: blur(8px);
+}
+
+.edde-auth-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.2);
+  color: #86efac;
+  font-weight: 600;
+}
+
+.edde-auth-guest {
+  color: #cbd5e1;
+}
+
+.edde-auth-login-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #38bdf8;
+  color: #0f172a;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.edde-auth-link {
+  color: #7dd3fc;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.edde-auth-btn {
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 2px 4px;
+}

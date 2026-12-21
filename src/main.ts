@@ -1,6 +1,25 @@
 import { fxCanvas } from './art/fx-canvas';
 import { audioEngine } from './engine/audio';
-import { createDefaultSave, loadSaveData, persistSaveData } from './engine/storage';
+import {
+  fetchEddeAuthMe,
+  getAuthAccountUrl,
+  getAuthLoginUrl,
+  logoutEddeAuth,
+  promptSyncConflictChoice,
+  pullEddeCloudSave,
+  type EddeAuthUser,
+} from './engine/edde-auth-sdk';
+import {
+  createDefaultSave,
+  getLexistarCloudVersion,
+  isPortableMode,
+  loadSaveData,
+  normalizeSave,
+  persistSaveData,
+  pushLexistarCloudSave,
+  setLexistarCloudSync,
+  setLexistarCloudVersion,
+} from './engine/storage';
 import { evaluateCompanionAndBadges } from './game/world';
 import type {
   AudioManifest,
@@ -78,6 +97,119 @@ async function bootstrap(): Promise<void> {
     fxCanvas.mount();
 
     let save: SaveData | null = loaded.save;
+
+    const escAuth = (s: string) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const authBarEl = document.createElement('div');
+    authBarEl.className = 'edde-auth-bar';
+    authBarEl.id = 'edde-auth-bar';
+    authBarEl.hidden = true;
+    appEl.parentElement?.insertBefore(authBarEl, appEl);
+
+    let authUser: EddeAuthUser | null = null;
+    let syncBadgeText = '☁️ 已同步';
+
+    const renderAuthBar = () => {
+      if (isPortableMode()) {
+        authBarEl.hidden = true;
+        return;
+      }
+      authBarEl.hidden = false;
+      if (authUser) {
+        const accountUrl = getAuthAccountUrl();
+        authBarEl.innerHTML = `
+          <div class="edde-auth-pill is-authed">
+            <span>${escAuth(authUser.avatar || '🎋')} <strong>${escAuth(authUser.displayName)}</strong></span>
+            <span class="edde-auth-chip" id="edde-sync-status">${escAuth(syncBadgeText)}</span>
+            <a class="edde-auth-link" href="${escAuth(accountUrl)}">账号中心</a>
+            <button type="button" class="edde-auth-btn" id="edde-btn-logout">退出</button>
+          </div>
+        `;
+        authBarEl.querySelector('#edde-btn-logout')?.addEventListener('click', async () => {
+          await logoutEddeAuth();
+          authUser = null;
+          setLexistarCloudSync(null);
+          renderAuthBar();
+        });
+      } else {
+        const loginUrl = getAuthLoginUrl();
+        authBarEl.innerHTML = `
+          <div class="edde-auth-pill">
+            <span class="edde-auth-guest">本地离线进度</span>
+            <a class="edde-auth-login-btn" href="${escAuth(loginUrl)}">🔐 登录云端保存进度</a>
+          </div>
+        `;
+      }
+    };
+
+    const initCloudAuth = async () => {
+      if (isPortableMode()) return;
+      const me = await fetchEddeAuthMe();
+      if (me.offline) return;
+      authUser = me.authenticated ? me.user : null;
+      renderAuthBar();
+      if (!authUser) {
+        setLexistarCloudSync(null);
+        return;
+      }
+
+      const uid = authUser.id;
+      const statusCb = (status: string) => {
+        syncBadgeText = status;
+        const el = authBarEl.querySelector('#edde-sync-status');
+        if (el) el.textContent = status;
+      };
+
+      const cloud = await pullEddeCloudSave<SaveData>('lexistar-cn-junior');
+      if (!cloud.ok) {
+        setLexistarCloudSync(uid, statusCb);
+        return;
+      }
+      const cloudSave = cloud.exists ? normalizeSave(cloud.data) : null;
+      const storedVer = getLexistarCloudVersion(uid);
+
+      if (cloudSave && !save) {
+        save = cloudSave;
+        setLexistarCloudVersion(cloud.version, uid);
+        await persistSaveData(save, { skipCloudPush: true });
+        setLexistarCloudSync(uid, statusCb);
+        showHub();
+      } else if (save && !cloudSave) {
+        setLexistarCloudSync(uid, statusCb);
+        await pushLexistarCloudSave(save, true);
+      } else if (save && cloudSave && storedVer !== cloud.version) {
+        const localCards = Object.keys(save.cards || {}).length;
+        const cloudCards = Object.keys(cloudSave.cards || {}).length;
+        const choice = await promptSyncConflictChoice({
+          appName: '词灵星穹',
+          localSummary: `已学 ${localCards} 词 · 星能 ${save.companion.totalStarEnergy} · 连学 ${save.profile.streakDays} 天`,
+          cloudSummary: `已学 ${cloudCards} 词 · 星能 ${cloudSave.companion.totalStarEnergy} · 连学 ${cloudSave.profile.streakDays} 天`,
+        });
+        if (choice === 'cloud') {
+          save = cloudSave;
+          setLexistarCloudVersion(cloud.version, uid);
+          await persistSaveData(save, { skipCloudPush: true });
+          setLexistarCloudSync(uid, statusCb);
+          showHub();
+        } else {
+          setLexistarCloudVersion(cloud.version, uid);
+          setLexistarCloudSync(uid, statusCb);
+          await pushLexistarCloudSave(save, true);
+        }
+      } else {
+        if (cloud.exists) {
+          setLexistarCloudVersion(cloud.version, uid);
+        }
+        setLexistarCloudSync(uid, statusCb);
+      }
+    };
+
+    void initCloudAuth();
 
     const applyAudioSettings = (s: SaveData) => {
       audioEngine.setSfxEnabled(s.profile.sfxEnabled);

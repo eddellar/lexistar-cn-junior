@@ -1,6 +1,72 @@
 import { GAME_CONFIG } from '../config';
 import type { DailyStudyRecord, SaveData, StarterId } from '../types';
+import { pushEddeCloudSave } from './edde-auth-sdk';
 import { toIsoDate } from './fsrs';
+
+const CLOUD_VER_PREFIX = 'lexistar_cn_junior_cloud_ver_v1:';
+let cloudSyncUserId: string | null = null;
+let cloudPushTimer: number | null = null;
+let onCloudStatusChange: ((status: string) => void) | null = null;
+
+export function setLexistarCloudSync(
+  userId: string | null,
+  onStatus?: (status: string) => void,
+): void {
+  cloudSyncUserId = userId;
+  if (onStatus) onCloudStatusChange = onStatus;
+  if (!userId && cloudPushTimer !== null) {
+    window.clearTimeout(cloudPushTimer);
+    cloudPushTimer = null;
+  }
+}
+
+export function getLexistarCloudVersion(userId: string | null = cloudSyncUserId): number {
+  if (!userId) return 0;
+  try {
+    return Number(localStorage.getItem(`${CLOUD_VER_PREFIX}${userId}`) || '0') || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setLexistarCloudVersion(ver: number, userId: string | null = cloudSyncUserId): void {
+  if (!userId) return;
+  try {
+    localStorage.setItem(`${CLOUD_VER_PREFIX}${userId}`, String(ver));
+  } catch {
+    // ignore
+  }
+}
+
+export async function pushLexistarCloudSave(
+  save: SaveData,
+  force = false,
+): Promise<'ok' | 'conflict' | 'error'> {
+  if (!cloudSyncUserId || isPortableMode()) return 'error';
+  onCloudStatusChange?.('☁️ 同步中…');
+  const expectedVersion = force ? undefined : getLexistarCloudVersion(cloudSyncUserId);
+  const res = await pushEddeCloudSave('lexistar-cn-junior', save, expectedVersion, force);
+  if (res.ok) {
+    setLexistarCloudVersion(res.version, cloudSyncUserId);
+    onCloudStatusChange?.('☁️ 已同步');
+    return 'ok';
+  }
+  if (res.conflict) {
+    onCloudStatusChange?.('⚠️ 云端有更新（刷新合并）');
+    return 'conflict';
+  }
+  onCloudStatusChange?.('☁️ 待重试');
+  return 'error';
+}
+
+function scheduleCloudPush(save: SaveData): void {
+  if (!cloudSyncUserId || isPortableMode()) return;
+  if (cloudPushTimer !== null) window.clearTimeout(cloudPushTimer);
+  cloudPushTimer = window.setTimeout(() => {
+    cloudPushTimer = null;
+    void pushLexistarCloudSave(save);
+  }, 1500);
+}
 
 export function createDefaultSave(activeStarter: StarterId = 'pyrofox'): SaveData {
   const nowIso = new Date().toISOString();
@@ -72,7 +138,7 @@ export function touchStudyStreak(save: SaveData, now: Date = new Date()): void {
   save.profile.lastStudyDate = today;
 }
 
-function normalizeSave(raw: unknown): SaveData | null {
+export function normalizeSave(raw: unknown): SaveData | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Partial<SaveData>;
   if (obj.app !== 'lexistar-cn-junior' || !obj.profile || !obj.companion) return null;
@@ -213,8 +279,13 @@ export async function loadSaveData(): Promise<{ save: SaveData | null; source: s
 
 let saveTimer: number | null = null;
 
-export async function persistSaveData(save: SaveData): Promise<void> {
-  save.profile.updatedAt = new Date().toISOString();
+export async function persistSaveData(
+  save: SaveData,
+  options?: { skipCloudPush?: boolean },
+): Promise<void> {
+  if (!options?.skipCloudPush) {
+    save.profile.updatedAt = new Date().toISOString();
+  }
   try {
     localStorage.setItem(GAME_CONFIG.storageKey, JSON.stringify(save));
   } catch {
@@ -222,6 +293,9 @@ export async function persistSaveData(save: SaveData): Promise<void> {
   }
   await idbSet(save);
   await pushPortableSave(save);
+  if (!options?.skipCloudPush) {
+    scheduleCloudPush(save);
+  }
 }
 
 export function scheduleSave(save: SaveData): void {
@@ -237,6 +311,7 @@ export function scheduleSave(save: SaveData): void {
     void idbSet(save);
     void pushPortableSave(save);
   }, 220);
+  scheduleCloudPush(save);
 }
 
 export function encodeBackupCode(save: SaveData): string {
