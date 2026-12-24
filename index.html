@@ -10,8 +10,15 @@
     <meta name="theme-color" content="#14223c" />
     <title>词灵星穹：精灵进化远征 — LexiStar CN Junior</title>
     <link rel="stylesheet" href="./src/styles.css" />
+    <link rel="stylesheet" href="./src/pixel/pixel-theme.css" />
   </head>
   <body>
+    <div id="pixel-stage" aria-hidden="true" hidden>
+      <div class="pixel-stage-viewport">
+        <canvas id="pixel-scene-canvas" width="640" height="360"></canvas>
+      </div>
+      <div class="pixel-stage-scrim"></div>
+    </div>
     <div id="app" role="application" aria-label="词灵星穹：精灵进化远征 — 中国小升初至中考英语词库冒险">
       <div class="boot-screen" id="boot-screen">
         <div class="boot-card">

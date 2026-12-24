@@ -6,6 +6,13 @@ import { scheduleSave } from '../engine/storage';
 import { getGymStats } from '../game/battle-controller';
 import { computeReviewHealth } from '../game/review-controller';
 import { GYMS, REALMS, STARTERS } from '../game/world';
+import {
+  isPixelMode,
+  isPixelStaticOverride,
+  setPixelStaticOverride,
+  setUiMode,
+} from '../pixel/pixel-mode';
+import { pixelStage } from '../pixel/pixel-stage';
 import type { DailyGoalTier, GameDataBundle, GymId, SaveData, StarterId } from '../types';
 import { bindBgmPopoverEvents, escHtml, renderBgmButton } from './helpers';
 
@@ -44,6 +51,20 @@ export function renderStarMapHub(
       ? 100
       : Math.min(100, Math.round((effectiveScore / Math.max(1, nextThreshold)) * 100));
 
+  const pixelOn = isPixelMode();
+  const staticOn = isPixelStaticOverride();
+  const unlocks = pixelOn ? pixelStage.getUnlockSummary(save) : [];
+  const unlockedCount = unlocks.filter((u) => u.unlocked).length;
+  const pixelPortraitUrl = pixelOn ? pixelStage.getSpiritStaticUrl(starter.id, curStage) : null;
+  const pixelMeta = pixelOn ? pixelStage.getSpiritMeta(starter.id, curStage) : null;
+  // Only render multi-frame pixel sprite strip once manifest frame metadata is ready (prevents 8-frame squash on hot-switch!)
+  const portraitHtml =
+    pixelOn && pixelPortraitUrl && pixelMeta
+      ? `<div class="pixel-portrait-canvas-wrap" title="${escHtml(evo.name)}">
+          <div class="pixel-portrait-sprite" style="background-image:url('${pixelPortraitUrl}');background-size:${pixelMeta.frames * 128}px 128px;background-position:-${pixelMeta.stillFrame * 128}px 0;" role="img" aria-label="${escHtml(evo.name)}"></div>
+        </div>`
+      : `<img src="${evo.art}" alt="${escHtml(evo.name)}" width="168" height="168" />`;
+
   root.innerHTML = `
     <div class="hub-shell">
       <header class="top-nav card-glass">
@@ -56,15 +77,36 @@ export function renderStarMapHub(
         </div>
         <div class="top-actions">
           ${renderBgmButton(save)}
+          <button class="top-pill" data-action="toggle-ui-mode" title="${pixelOn ? '一键切换经典深空界面' : '切换至像素星穹精灵岛界面'}">${pixelOn ? '🎨 <span class="hide-xs">经典界面</span>' : '🏝️ <span class="hide-xs">像素星岛</span>'}</button>
+          ${pixelOn ? `<button class="top-pill" data-action="toggle-pixel-static" title="切换星岛静态省电模式">${staticOn ? '🔋 <span class="hide-xs">已静帧</span>' : '✨ <span class="hide-xs">动态中</span>'}</button>` : ''}
           <button class="top-pill" data-action="open-codex" title="词灵图鉴与不规则动词">📖 <span class="hide-xs">图鉴/动词</span></button>
           <button class="top-pill" data-action="open-parent" title="家长进度看板与A4默写单">📊 <span class="hide-xs">家长看板</span></button>
         </div>
       </header>
 
+      ${
+        pixelOn
+          ? `<section class="sanctuary-vista-bar" id="sanctuary-vista-bar" aria-label="星穹精灵岛成长基地">
+              <div class="sanctuary-vista-chips">
+                <span class="sanctuary-badge-pill">🏝️ 星穹精灵岛 · 成长装饰 ${unlockedCount}/${unlocks.length}</span>
+                <button type="button" class="sanctuary-toggle-btn" data-action="toggle-vista">🔭 展开赏景</button>
+              </div>
+              <div class="sanctuary-unlock-row">
+                ${unlocks
+                  .map(
+                    (u) =>
+                      `<span class="sanctuary-prop-chip ${u.unlocked ? 'is-unlocked' : ''}" title="${escHtml(u.unlockHint)}">${u.unlocked ? '✦' : '🔒'} ${escHtml(u.label)}</span>`,
+                  )
+                  .join('')}
+              </div>
+            </section>`
+          : ''
+      }
+
       <section class="hero-companion card-glass" style="--accent:${starter.accentColor};--glow:${starter.glowColor}">
         <div class="hero-pet-col">
           <div class="pet-portrait-frame">
-            <img src="${evo.art}" alt="${escHtml(evo.name)}" width="168" height="168" />
+            ${portraitHtml}
             <span class="stage-chip">Lv.${curStage} ${escHtml(evo.tierLabel)}</span>
           </div>
           ${
@@ -221,6 +263,25 @@ export function renderStarMapHub(
   `;
 
   bindBgmPopoverEvents(root, save, cb.onRefresh);
+
+  root.querySelector('[data-action="toggle-ui-mode"]')?.addEventListener('click', () => {
+    audioEngine.unlockAudioGesture();
+    audioEngine.playSfx('click');
+    setUiMode(isPixelMode() ? 'classic' : 'pixel');
+  });
+  root.querySelector('[data-action="toggle-pixel-static"]')?.addEventListener('click', () => {
+    audioEngine.unlockAudioGesture();
+    audioEngine.playSfx('click');
+    setPixelStaticOverride(!isPixelStaticOverride());
+    cb.onRefresh();
+  });
+  root.querySelector('[data-action="toggle-vista"]')?.addEventListener('click', (ev) => {
+    const bar = root.querySelector('#sanctuary-vista-bar');
+    const btn = ev.currentTarget as HTMLButtonElement | null;
+    if (!bar || !btn) return;
+    const expanded = bar.classList.toggle('is-expanded');
+    btn.textContent = expanded ? '🔼 收起赏景' : '🔭 展开赏景';
+  });
 
   root.querySelector('[data-action="open-review"]')?.addEventListener('click', () => {
     audioEngine.unlockAudioGesture();

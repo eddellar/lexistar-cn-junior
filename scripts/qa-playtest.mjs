@@ -34,7 +34,13 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const SHOT_DIR = path.join(ROOT, 'docs', 'screenshots');
+const PHASE2_SHOT_DIR = path.join(ROOT, 'pixel_pilot', 'phase2_shots');
 fs.mkdirSync(SHOT_DIR, { recursive: true });
+
+const cliArgs = new Set(process.argv.slice(2));
+const uiModeArg = process.argv.find((a) => a.startsWith('--ui='))?.split('=')[1] || 'pixel';
+const savePhase2Shots = cliArgs.has('--phase2-shots');
+if (savePhase2Shots) fs.mkdirSync(PHASE2_SHOT_DIR, { recursive: true });
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -101,6 +107,7 @@ async function runQa() {
 
   const consoleErrors = [];
   const externalUrls = [];
+  const pixelAssetUrls = [];
 
   try {
     let wsUrl = '';
@@ -147,6 +154,9 @@ async function runQa() {
         consoleErrors.push(msg.params.message.text);
       } else if (msg.method === 'Network.requestWillBeSent') {
         const u = msg.params?.request?.url || '';
+        if (u.includes('/assets/pixel/')) {
+          pixelAssetUrls.push(u);
+        }
         if (
           u &&
           !u.startsWith('http://127.0.0.1') &&
@@ -182,10 +192,11 @@ async function runQa() {
       if (ov > 2) throw new Error(`Horizontal overflow at ${label}: ${ov}px`);
     };
 
-    const snap = async (filename) => {
+    const snap = async (filename, toPhase2 = false) => {
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync(path.join(SHOT_DIR, filename), Buffer.from(data, 'base64'));
-      console.log(`[qa] Saved screenshot: docs/screenshots/${filename}`);
+      const dir = toPhase2 ? PHASE2_SHOT_DIR : SHOT_DIR;
+      fs.writeFileSync(path.join(dir, filename), Buffer.from(data, 'base64'));
+      console.log(`[qa] Saved screenshot: ${toPhase2 ? 'pixel_pilot/phase2_shots' : 'docs/screenshots'}/${filename}`);
     };
 
     const typeText = async (text) => {
@@ -389,8 +400,48 @@ async function runQa() {
     await send('Network.enable');
 
     await setViewport(1280, 720, false);
-    await send('Page.navigate', { url: baseUrl });
+    const startUrl = uiModeArg === 'classic' ? `${baseUrl}?ui=classic` : baseUrl;
+    await send('Page.navigate', { url: startUrl });
     await new Promise((r) => setTimeout(r, 1500));
+
+    // 0. UI mode & Pixel Stage contract checks
+    const uiContract = await evalJs(`(() => {
+      const stage = document.querySelector('#pixel-stage');
+      const canvas = document.querySelector('#pixel-scene-canvas');
+      const csStage = stage ? getComputedStyle(stage) : null;
+      const csCanvas = canvas ? getComputedStyle(canvas) : null;
+      return {
+        ui: document.documentElement.dataset.ui,
+        pixelView: document.documentElement.dataset.pixelView,
+        stageDisplay: csStage?.display || 'missing',
+        stagePointerEvents: csStage?.pointerEvents || '',
+        canvasImageRendering: csCanvas?.imageRendering || '',
+        canvasRectW: canvas ? Math.round(canvas.getBoundingClientRect().width) : 0,
+      };
+    })()`);
+    assert(uiContract.ui === uiModeArg, `Expected data-ui=${uiModeArg}, got ${uiContract.ui}`);
+    assert(uiContract.pixelView === 'onboarding', `Expected pixelView=onboarding, got ${uiContract.pixelView}`);
+    if (uiModeArg === 'classic') {
+      assert(uiContract.stageDisplay === 'none', `Classic mode must hide #pixel-stage, got ${uiContract.stageDisplay}`);
+    } else {
+      assert(uiContract.stageDisplay === 'block', `Pixel mode must mount #pixel-stage, got ${uiContract.stageDisplay}`);
+      assert(uiContract.stagePointerEvents === 'none', `Pixel stage must have pointer-events: none`);
+      assert(
+        uiContract.canvasImageRendering.includes('pixelated') || uiContract.canvasImageRendering.includes('crisp-edges'),
+        `Canvas must keep crisp pixel rendering, got ${uiContract.canvasImageRendering}`,
+      );
+      assert(uiContract.canvasRectW === 1280, `Desktop pixel canvas should be crisp 2x (1280px), got ${uiContract.canvasRectW}`);
+      // Verify canvas actually painted non-blank pixel-art sanctuary content (not flat solid fallback!)
+      const canvasNonBlank = await evalJs(`(() => {
+        const c = document.querySelector('#pixel-scene-canvas');
+        const ctx = c.getContext('2d');
+        const d = ctx.getImageData(280, 140, 80, 80).data;
+        const uniq = new Set();
+        for (let i = 0; i < d.length; i += 16) uniq.add((d[i]<<16)|(d[i+1]<<8)|d[i+2]);
+        return uniq.size;
+      })()`);
+      assert(canvasNonBlank >= 12, `Pixel canvas appears blank/unpainted (unique colors=${canvasNonBlank})`);
+    }
 
     // 1. Onboarding starter picker
     const hasStarterPicker = await evalJs(`Boolean(document.querySelector('#btn-start-direct'))`);
@@ -613,6 +664,9 @@ async function runQa() {
 
     await setViewport(390, 844, true);
     await assertNoOverflow('remediation-mobile-390');
+    if (savePhase2Shots && uiModeArg === 'pixel') {
+      await snap('04_study_mobile_390.png', true);
+    }
     const mobileBtnHeights = await evalJs(`(() => {
       const peek = document.querySelector('[data-remediation="peek-btn"]')?.getBoundingClientRect().height || 0;
       const submit = document.querySelector('[data-remediation="submit-btn"]')?.getBoundingClientRect().height || 0;
@@ -644,9 +698,45 @@ async function runQa() {
     await new Promise((r) => setTimeout(r, 250));
     await evalJs(`document.querySelector('#btn-print-preview').click()`);
     await new Promise((r) => setTimeout(r, 350));
-    const hasA4 = await evalJs(`Boolean(document.querySelector('.a4-sheet'))`);
-    assert(hasA4, 'A4 print sheet failed to render');
-    await snap('parent-dashboard.png');
+    const hasA4 = await evalJs(`(() => {
+      const pr = document.querySelector('#print-root');
+      return Boolean(pr && pr.querySelector('.a4-sheet') && pr.querySelectorAll('.a4-row').length >= 10 && pr.querySelectorAll('.a4-ans-row').length >= 10);
+    })()`);
+    assert(hasA4, 'A4 print sheet failed to populate #print-root with student + parent answer pages');
+    if (savePhase2Shots && uiModeArg === 'pixel') {
+      await snap('05_parent_print_untouched.png', true);
+    } else {
+      await snap('parent-dashboard.png');
+    }
+
+    // Verify @media print hides #pixel-stage, visible #edde-auth-bar, #app, #fx-canvas and displays #print-root
+    await evalJs(`(() => { const a = document.querySelector('#edde-auth-bar'); if (a) { a.hidden = false; a.innerHTML = '<div class="edde-auth-pill">print-test</div>'; } })()`);
+    await send('Emulation.setEmulatedMedia', { media: 'print' });
+    await new Promise((r) => setTimeout(r, 150));
+    const printAudit = await evalJs(`(() => {
+      const disp = (sel) => {
+        const el = document.querySelector(sel);
+        return el ? getComputedStyle(el).display : 'missing';
+      };
+      return {
+        app: disp('#app'),
+        fx: disp('#fx-canvas'),
+        stage: disp('#pixel-stage'),
+        auth: disp('#edde-auth-bar'),
+        printRoot: disp('#print-root'),
+      };
+    })()`);
+    await send('Emulation.setEmulatedMedia', { media: '' });
+    await evalJs(`(() => { const a = document.querySelector('#edde-auth-bar'); if (a) { a.hidden = true; a.innerHTML = ''; } })()`);
+    assert(
+      printAudit.app === 'none' &&
+        printAudit.fx === 'none' &&
+        printAudit.stage === 'none' &&
+        printAudit.auth === 'none' &&
+        printAudit.printRoot === 'block',
+      `Print media isolation failed: ${JSON.stringify(printAudit)}`,
+    );
+
     await evalJs(`document.querySelector('#btn-parent-back').click()`);
     await new Promise((r) => setTimeout(r, 300));
 
@@ -656,12 +746,78 @@ async function runQa() {
 
     await setViewport(390, 844, true);
     await assertNoOverflow('hub-mobile-390');
-    await snap('mobile-hub.png');
+    if (uiModeArg === 'pixel') {
+      const mobileStageBox = await evalJs(`(() => {
+        const r = document.querySelector('#pixel-scene-canvas').getBoundingClientRect();
+        return { w: Math.round(r.width), centerX: Math.round(r.left + r.width / 2) };
+      })()`);
+      assert(mobileStageBox.w === 640, `Mobile 390px must keep 1x native 640px crop (never 0.61x shrink!), got ${mobileStageBox.w}`);
+      assert(Math.abs(mobileStageBox.centerX - 195) <= 2, `Mobile 1x canvas must be center-cropped at x=195, got ${mobileStageBox.centerX}`);
+
+      // Verify prefers-reduced-motion ACTUALLY halts continuous rAF animation!
+      await send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      });
+      await new Promise((r) => setTimeout(r, 200));
+      const reducedAnim = await evalJs(`document.documentElement.dataset.pixelAnimating`);
+      assert(reducedAnim === '0', `prefers-reduced-motion must stop rAF (pixelAnimating=0), got ${reducedAnim}`);
+      await send('Emulation.setEmulatedMedia', { features: [] });
+      await new Promise((r) => setTimeout(r, 200));
+
+      // Verify runtime bidirectional hot-switch (pixel -> classic -> pixel) & multi-frame portrait sizing!
+      await evalJs(`document.querySelector('[data-action="toggle-ui-mode"]').click()`);
+      await new Promise((r) => setTimeout(r, 200));
+      const afterClassic = await evalJs(`({ ui: document.documentElement.dataset.ui, stage: getComputedStyle(document.querySelector('#pixel-stage')).display, anim: document.documentElement.dataset.pixelAnimating })`);
+      assert(afterClassic.ui === 'classic' && afterClassic.stage === 'none' && afterClassic.anim === '0', `Runtime pixel->classic teardown failed: ${JSON.stringify(afterClassic)}`);
+
+      await evalJs(`document.querySelector('[data-action="toggle-ui-mode"]').click()`);
+      await new Promise((r) => setTimeout(r, 350));
+      const afterPixel = await evalJs(`(() => {
+        const sp = document.querySelector('.pixel-portrait-sprite');
+        return {
+          ui: document.documentElement.dataset.ui,
+          stage: getComputedStyle(document.querySelector('#pixel-stage')).display,
+          bgSize: sp ? sp.style.backgroundSize : '',
+        };
+      })()`);
+      assert(afterPixel.ui === 'pixel' && afterPixel.stage === 'block', `Runtime classic->pixel remount failed: ${JSON.stringify(afterPixel)}`);
+      assert(afterPixel.bgSize === '1024px 128px' || afterPixel.bgSize === '512px 128px', `Hot-switched Hub portrait must use multi-frame strip width (never squashed 128px), got "${afterPixel.bgSize}"`);
+    }
+    if (!savePhase2Shots) {
+      await snap('mobile-hub.png');
+    }
+
+    // 10. Optional Phase 2 Desktop Home showcase screenshot with unlocked Mode C props
+    if (savePhase2Shots && uiModeArg === 'pixel') {
+      await setViewport(1280, 720, false);
+      await evalJs(`(() => {
+        const save = JSON.parse(localStorage.getItem('lexistar_cn_junior_save_v1'));
+        save.profile.streakDays = 7;
+        save.companion.totalStarEnergy = 420;
+        save.companion.mistPurifiedTotal = 14;
+        save.gyms['gym-01'] = { gymId: 'gym-01', battlesCleared: 3, bossCleared: true, bestAccuracy: 0.95 };
+        save.gyms['gym-02'] = { gymId: 'gym-02', battlesCleared: 2, bossCleared: true, bestAccuracy: 0.92 };
+        save.profile.updatedAt = new Date(Date.now() + 120000).toISOString();
+        localStorage.setItem('lexistar_cn_junior_save_v1', JSON.stringify(save));
+      })()`);
+      await send('Page.reload', { ignoreCache: false });
+      await new Promise((r) => setTimeout(r, 1200));
+      await assertNoOverflow('hub-desktop-phase2-shot');
+      await snap('03_home_desktop.png', true);
+    }
 
     assert(consoleErrors.length === 0, `Console errors detected: ${consoleErrors.join(' | ')}`);
     assert(externalUrls.length === 0, `External network URLs detected (offline violation): ${externalUrls.join(', ')}`);
+    if (uiModeArg === 'classic') {
+      assert(
+        pixelAssetUrls.length === 0,
+        `Classic mode must make ZERO /assets/pixel/ requests, got: ${pixelAssetUrls.join(', ')}`,
+      );
+    } else {
+      assert(pixelAssetUrls.length > 0, 'Pixel mode expected /assets/pixel/ assets to load');
+    }
 
-    console.log('[qa] ALL v1.1.0 REMEDIATION, E2E & 3-VIEWPORT CHECKS PASSED (0 console errors, 0 external URLs, 0 overflow)!');
+    console.log(`[qa:${uiModeArg}] ALL REMEDIATION, E2E, PRINT, & 3-VIEWPORT CHECKS PASSED (0 console errors, 0 external URLs, 0 overflow, pixelAssets=${pixelAssetUrls.length})!`);
     ws.close();
   } finally {
     edge.kill();

@@ -8,6 +8,12 @@ import {
   persistSaveData,
 } from '../engine/storage';
 import { computeReviewHealth } from '../game/review-controller';
+import {
+  isPixelMode,
+  isPixelStaticOverride,
+  setPixelStaticOverride,
+  setUiMode,
+} from '../pixel/pixel-mode';
 import type { GameDataBundle, GradeTier, SaveData } from '../types';
 import { escHtml } from './helpers';
 import {
@@ -27,6 +33,7 @@ export function renderParentDashboard(
   let printLimit = 30;
   let previewHtml = '';
   let statusMsg = '';
+  let importDraft = '';
 
   const draw = () => {
     const health = computeReviewHealth(save, bundle);
@@ -175,6 +182,16 @@ export function renderParentDashboard(
         </section>
 
         <section class="card-glass parent-section">
+          <h3>🎨 界面显示与省电偏好（支持一键回退经典模式）</h3>
+          <p class="muted-note">像素星穹精灵岛仅作为首页陪伴背景，背词复习、家长统计与 A4 纸质默写单均保持高对比零干扰。</p>
+          <div class="backup-btn-row" id="parent-ui-pref-row">
+            <button class="btn ${isPixelMode() ? 'btn-primary' : 'btn-secondary'} btn-sm" id="btn-ui-pixel">🏝️ 像素星穹岛模式</button>
+            <button class="btn ${!isPixelMode() ? 'btn-primary' : 'btn-secondary'} btn-sm" id="btn-ui-classic">🌌 经典深空模式 (?ui=classic)</button>
+            <button class="btn btn-ghost btn-sm" id="btn-ui-static" ${isPixelMode() ? '' : 'hidden'}>${isPixelStaticOverride() ? '🔋 静态省电：已开启' : '✨ 静态省电：关闭'}</button>
+          </div>
+        </section>
+
+        <section class="card-glass parent-section">
           <h3>💾 跨设备存档备份与迁移（LXS1 转移码 / JSON）</h3>
           <p class="muted-note">在手机和电脑之间同步学习记录，或将进度导出备份。</p>
           <div class="backup-btn-row">
@@ -182,7 +199,7 @@ export function renderParentDashboard(
             <button class="btn btn-ghost" id="btn-dl-json">⬇️ 下载 save.json 文件</button>
           </div>
           <div class="import-box">
-            <textarea id="import-code-area" rows="3" placeholder="粘贴 LXS1:... 备份码或 save.json 内容，点击下方按钮恢复进度"></textarea>
+            <textarea id="import-code-area" rows="3" placeholder="粘贴 LXS1:... 备份码或 save.json 内容，点击下方按钮恢复进度">${escHtml(importDraft)}</textarea>
             <button class="btn btn-primary btn-sm" id="btn-import-code">📥 导入并覆盖当前进度</button>
           </div>
           ${statusMsg ? `<div class="status-toast">${escHtml(statusMsg)}</div>` : ''}
@@ -208,6 +225,36 @@ export function renderParentDashboard(
       const sel = buildPrintWordSelection(printSource, save, bundle, printLimit);
       previewHtml = renderAndPrintA4Sheet(sel.title, sel.items, save.profile.nickname, true);
       draw();
+    });
+
+    const syncUiPrefButtons = () => {
+      const px = isPixelMode();
+      const st = isPixelStaticOverride();
+      const btnPx = root.querySelector<HTMLButtonElement>('#btn-ui-pixel');
+      const btnCl = root.querySelector<HTMLButtonElement>('#btn-ui-classic');
+      const btnSt = root.querySelector<HTMLButtonElement>('#btn-ui-static');
+      if (btnPx) btnPx.className = `btn ${px ? 'btn-primary' : 'btn-secondary'} btn-sm`;
+      if (btnCl) btnCl.className = `btn ${!px ? 'btn-primary' : 'btn-secondary'} btn-sm`;
+      if (btnSt) {
+        btnSt.hidden = !px;
+        btnSt.textContent = st ? '🔋 静态省电：已开启' : '✨ 静态省电：关闭';
+      }
+    };
+
+    root.querySelector('#btn-ui-pixel')?.addEventListener('click', () => {
+      setUiMode('pixel');
+      syncUiPrefButtons();
+    });
+    root.querySelector('#btn-ui-classic')?.addEventListener('click', () => {
+      setUiMode('classic');
+      syncUiPrefButtons();
+    });
+    root.querySelector('#btn-ui-static')?.addEventListener('click', () => {
+      setPixelStaticOverride(!isPixelStaticOverride());
+      syncUiPrefButtons();
+    });
+    root.querySelector<HTMLTextAreaElement>('#import-code-area')?.addEventListener('input', (ev) => {
+      importDraft = (ev.currentTarget as HTMLTextAreaElement).value;
     });
 
     root.querySelector('#btn-copy-code')?.addEventListener('click', async () => {

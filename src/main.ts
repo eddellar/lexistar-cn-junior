@@ -1,5 +1,7 @@
 import { fxCanvas } from './art/fx-canvas';
 import { audioEngine } from './engine/audio';
+import { onUiModeChange, resolveInitialUiMode } from './pixel/pixel-mode';
+import { pixelStage } from './pixel/pixel-stage';
 import {
   fetchEddeAuthMe,
   getAuthAccountUrl,
@@ -90,6 +92,9 @@ async function loadGameBundle(): Promise<GameDataBundle> {
 async function bootstrap(): Promise<void> {
   const appEl = document.getElementById('app');
   if (!appEl) return;
+
+  resolveInitialUiMode();
+  pixelStage.init();
 
   try {
     const [bundle, loaded] = await Promise.all([loadGameBundle(), loadSaveData()]);
@@ -216,11 +221,17 @@ async function bootstrap(): Promise<void> {
       void audioEngine.setBgmTrack(s.profile.bgmTrack);
     };
 
+    let rerenderCurrent: () => void = () => {};
+    let currentViewId: string = 'onboarding';
+
     const showHub = () => {
       if (!save) {
         showOnboarding();
         return;
       }
+      currentViewId = 'hub';
+      rerenderCurrent = showHub;
+      pixelStage.updateState(save, 'hub');
       applyAudioSettings(save);
       renderStarMapHub(appEl, save, bundle, {
         onStartGym: (gymId, isBoss) => showBattle(gymId, isBoss),
@@ -234,21 +245,33 @@ async function bootstrap(): Promise<void> {
 
     const showBattle = (gymId: GymId, isBoss: boolean) => {
       if (!save) return;
+      currentViewId = 'battle';
+      rerenderCurrent = () => showBattle(gymId, isBoss);
+      pixelStage.updateState(save, 'battle');
       renderBattleArena(appEl, gymId, isBoss, save, bundle, showHub, showReview);
     };
 
     const showReview = () => {
       if (!save) return;
+      currentViewId = 'review';
+      rerenderCurrent = showReview;
+      pixelStage.updateState(save, 'review');
       renderReviewCenter(appEl, save, bundle, showHub, () => showCodex('verbs'));
     };
 
     const showCodex = (tab: 'pets' | 'verbs' | 'badges') => {
       if (!save) return;
+      currentViewId = 'codex';
+      rerenderCurrent = () => showCodex(tab);
+      pixelStage.updateState(save, 'codex');
       renderCodexView(appEl, save, bundle, tab, showHub);
     };
 
     const showParent = () => {
       if (!save) return;
+      currentViewId = 'parent';
+      rerenderCurrent = showParent;
+      pixelStage.updateState(save, 'parent');
       renderParentDashboard(appEl, save, bundle, showHub, (newSave) => {
         save = newSave;
         showHub();
@@ -257,10 +280,16 @@ async function bootstrap(): Promise<void> {
 
     const showDiagnostic = () => {
       if (!save) return;
+      currentViewId = 'diagnostic';
+      rerenderCurrent = showDiagnostic;
+      pixelStage.updateState(save, 'diagnostic');
       renderDiagnosticView(appEl, save, bundle, showHub);
     };
 
     const showOnboarding = () => {
+      currentViewId = 'onboarding';
+      rerenderCurrent = showOnboarding;
+      pixelStage.updateState(save, 'onboarding');
       renderStarterPickerView(appEl, (starter: StarterId, nickname: string, runDiagNow: boolean) => {
         const fresh = createDefaultSave(starter);
         fresh.profile.nickname = nickname;
@@ -272,6 +301,21 @@ async function bootstrap(): Promise<void> {
         else showHub();
       });
     };
+
+    onUiModeChange(() => {
+      if (!authBarEl.hidden) renderAuthBar();
+      // Parent Dashboard preserves local print selection & import draft in-place; other views re-render cleanly.
+      if (currentViewId !== 'parent') {
+        rerenderCurrent();
+      }
+    });
+
+    pixelStage.onManifestReady(() => {
+      // Refresh Hub portrait cleanly once async pixel-manifest resolves (fixes classic->pixel hot-switch!)
+      if (currentViewId === 'hub') {
+        showHub();
+      }
+    });
 
     if (!save) showOnboarding();
     else showHub();

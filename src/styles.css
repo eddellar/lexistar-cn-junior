@@ -41,6 +41,11 @@ button, input, textarea {
   color: inherit;
 }
 
+#app {
+  position: relative;
+  z-index: 10;
+}
+
 #fx-canvas {
   position: fixed;
   inset: 0;
@@ -1186,7 +1191,7 @@ button, input, textarea {
 
 @media print {
   body { background: #ffffff !important; color: #111827 !important; }
-  #app, #fx-canvas { display: none !important; }
+  #app, #fx-canvas, #pixel-stage, #edde-auth-bar { display: none !important; }
   .print-root { display: block !important; padding: 0; margin: 0; }
   @page { size: A4 portrait; margin: 14mm; }
 }
@@ -1224,11 +1229,17 @@ button, input, textarea {
 
 /* Edde Unified Auth & Cloud Sync Bar */
 .edde-auth-bar {
+  position: relative;
+  z-index: 20;
   display: flex;
   justify-content: flex-end;
   max-width: 1120px;
   margin: 0 auto;
   padding: 8px 16px 0;
+}
+
+.edde-auth-bar[hidden] {
+  display: none !important;
 }
 
 .edde-auth-pill {

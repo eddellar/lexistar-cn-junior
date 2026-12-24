@@ -1,0 +1,300 @@
+/* ==========================================================================
+   LexiStar CN Junior — Non-Invasive Pixel Sanctuary Stage Theme
+   Zero `url('/assets/pixel/...')` rules here so `?ui=classic` incurs 0 pixel fetches!
+   Aligned strictly to existing 900px / 640px responsive breakpoints.
+   ========================================================================== */
+
+/* Persistent pixel stage behind #app (z-index: 0, pointer-events: none) */
+#pixel-stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  background: #9cd0e8;
+  display: none;
+}
+
+html[data-ui='pixel'] #pixel-stage {
+  display: block;
+}
+
+.pixel-stage-viewport {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#pixel-scene-canvas {
+  display: block;
+  width: 1280px;
+  height: 720px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.pixel-art-img,
+.pixel-sprite-portrait {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+/* View-aware scrim: bright & crisp on Hub/Onboarding; quiet high-contrast scrim on Study/Parent views */
+.pixel-stage-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: background-color 0.25s ease, opacity 0.25s ease;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 18, 36, 0.14) 0%,
+    rgba(10, 18, 36, 0.26) 44%,
+    rgba(10, 18, 36, 0.72) 100%
+  );
+}
+
+html[data-ui='pixel'][data-pixel-view='hub'] .pixel-stage-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 18, 36, 0.08) 0%,
+    rgba(10, 18, 36, 0.03) 68%,
+    rgba(10, 18, 36, 0.56) 86%,
+    rgba(10, 18, 36, 0.86) 100%
+  );
+}
+
+/* Zero-distraction opaque calm study backdrop on all non-Hub / non-Onboarding views */
+html[data-ui='pixel'][data-pixel-view='review'] .pixel-stage-scrim,
+html[data-ui='pixel'][data-pixel-view='diagnostic'] .pixel-stage-scrim,
+html[data-ui='pixel'][data-pixel-view='codex'] .pixel-stage-scrim,
+html[data-ui='pixel'][data-pixel-view='parent'] .pixel-stage-scrim,
+html[data-ui='pixel'][data-pixel-view='battle'] .pixel-stage-scrim {
+  background: radial-gradient(circle at 18% 12%, #1a305d 0%, #0d1832 52%, #070d1d 100%);
+}
+
+/* Keep #app and #edde-auth-bar cleanly stacked above #pixel-stage */
+html[data-ui='pixel'] body {
+  background: #9cd0e8;
+}
+
+/* Compact top spacing on Pixel Hub so top tree crown, lantern, plaza & crystal spring frame cleanly */
+html[data-ui='pixel'][data-pixel-view='hub'] .hub-shell {
+  padding-top: 10px;
+  gap: 10px;
+}
+
+html[data-ui='pixel'][data-pixel-view='hub'] .top-nav {
+  padding: 9px 14px;
+}
+
+/* Hub Sanctuary Vista spacer: frames tree crown, lantern head, Pyrofox, crystal spring & blossoms cleanly */
+html[data-ui='pixel'] .sanctuary-vista-bar {
+  margin: 0;
+  min-height: 492px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+html[data-ui='pixel'] .sanctuary-vista-bar.is-expanded {
+  min-height: 560px;
+}
+
+.sanctuary-vista-chips {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sanctuary-badge-pill,
+.sanctuary-unlock-pill,
+.sanctuary-toggle-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 24, 46, 0.78);
+  border: 1px solid rgba(186, 230, 253, 0.34);
+  color: #f8fafc;
+  font-size: 0.8rem;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+.sanctuary-toggle-btn {
+  cursor: pointer;
+}
+
+.sanctuary-toggle-btn:hover {
+  border-color: #fde68a;
+}
+
+.sanctuary-unlock-row {
+  display: inline-flex;
+  align-self: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(14, 18, 32, 0.76);
+  border: 1px solid rgba(186, 230, 253, 0.28);
+  box-shadow: 0 6px 20px rgba(4, 10, 24, 0.38);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.sanctuary-prop-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(148, 197, 255, 0.28);
+  color: #e2e8f0;
+}
+
+.sanctuary-prop-chip.is-unlocked {
+  background: rgba(16, 185, 129, 0.34);
+  border-color: rgba(110, 231, 183, 0.88);
+  color: #ecfdf5;
+  text-shadow: 0 1px 2px rgba(4, 16, 14, 0.55);
+}
+
+/* Readable glass backing behind Onboarding hero text over bright sky (ZCode catch #5) */
+html[data-ui='pixel'] .onboard-hero {
+  background: rgba(11, 20, 41, 0.8);
+  border: 1px solid rgba(148, 197, 255, 0.28);
+  border-radius: 20px;
+  padding: 18px 20px;
+  backdrop-filter: blur(10px);
+}
+
+/* Slightly stronger readable card glass in Pixel Mode so text pops over sunlit meadow */
+html[data-ui='pixel'] .card-glass {
+  background: rgba(15, 25, 50, 0.88);
+  border-color: rgba(186, 230, 253, 0.28);
+}
+
+html[data-ui='pixel'] .section-heading {
+  background: rgba(11, 20, 41, 0.78);
+  border: 1px solid rgba(148, 197, 255, 0.22);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+
+/* Crisp pixel spirit portrait framing in Hub / Onboarding / Codex / Battle */
+.pixel-portrait-canvas-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 62%, rgba(120, 216, 236, 0.28), rgba(15, 24, 46, 0.92) 72%);
+}
+
+.pixel-portrait-sprite {
+  width: 128px;
+  height: 128px;
+  background-repeat: no-repeat;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.pixel-portrait-sprite.sm {
+  width: 72px;
+  height: 72px;
+}
+
+/* Tablet breakpoint (aligned strictly to existing 900px breakpoint) */
+@media (max-width: 900px) {
+  .pixel-stage-viewport {
+    align-items: flex-start;
+  }
+  #pixel-scene-canvas {
+    width: 1280px;
+    height: 720px;
+  }
+  html[data-ui='pixel'] .sanctuary-vista-bar {
+    min-height: 196px;
+  }
+}
+
+/* Mobile breakpoint (aligned strictly to existing 640px breakpoint):
+   STRICT 1x native 640x360 center crop — NEVER blurry 0.61x downscale! */
+@media (max-width: 640px) {
+  .pixel-stage-viewport {
+    align-items: flex-start;
+    justify-content: center;
+  }
+  #pixel-scene-canvas {
+    width: 640px;
+    height: 360px;
+    margin-top: 0;
+    transform: none;
+  }
+  html[data-ui='pixel'] .sanctuary-vista-bar {
+    min-height: 176px;
+  }
+  html[data-ui='pixel'] .sanctuary-vista-bar.is-expanded {
+    min-height: 290px;
+  }
+  .sanctuary-unlock-row {
+    border-radius: 16px;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  /* Tighten mobile study/review top spacing so question card & explanation breathe on 390x844 */
+  html[data-ui='pixel'][data-pixel-view='review'] .review-shell,
+  html[data-ui='pixel'][data-pixel-view='diagnostic'] .diag-shell {
+    padding: 8px 10px 28px;
+    gap: 10px;
+  }
+  html[data-ui='pixel'][data-pixel-view='review'] .review-tabs {
+    gap: 6px;
+  }
+  html[data-ui='pixel'][data-pixel-view='review'] .tab-btn {
+    min-height: 38px;
+    padding: 6px 8px;
+    font-size: 0.84rem;
+  }
+  html[data-ui='pixel'][data-pixel-view='review'] .prompt-card,
+  html[data-ui='pixel'][data-pixel-view='review'] .spell-card {
+    padding: 14px 12px;
+    gap: 10px;
+  }
+  html[data-ui='pixel'][data-pixel-view='review'] .prompt-sentence {
+    padding: 10px 12px;
+    font-size: 1.02rem;
+  }
+}
+
+/* Reduced-motion accessibility fallback */
+@media (prefers-reduced-motion: reduce) {
+  .pixel-stage-scrim {
+    transition: none !important;
+  }
+}
+
+/* Print media absolute isolation */
+@media print {
+  #pixel-stage,
+  #edde-auth-bar {
+    display: none !important;
+  }
+}

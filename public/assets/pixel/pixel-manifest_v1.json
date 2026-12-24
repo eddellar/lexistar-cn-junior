@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "logicalWidth": 640,
+  "logicalHeight": 360,
+  "baseScene": "sanctuary_base_v1.webp",
+  "daisAnchor": [
+    320,
+    173
+  ],
+  "props": [
+    {
+      "id": "prop_tree_starlight",
+      "file": "prop_tree_starlight_v1.webp",
+      "label": "星光青翠树",
+      "unlockHint": "已学 ≥ 50 词或赢得首胜",
+      "anchors": [
+        {
+          "propId": "prop_tree_starlight",
+          "x": 282,
+          "y": 87,
+          "rxScale": 0.52
+        },
+        {
+          "propId": "prop_tree_starlight",
+          "x": 500,
+          "y": 178,
+          "rxScale": 0.52
+        },
+        {
+          "propId": "prop_tree_starlight",
+          "x": 155,
+          "y": 184,
+          "rxScale": 0.52
+        },
+        {
+          "propId": "prop_tree_starlight",
+          "x": 436,
+          "y": 192,
+          "rxScale": 0.48
+        }
+      ]
+    },
+    {
+      "id": "prop_lantern_nw",
+      "file": "prop_lantern_nw_v1.webp",
+      "label": "星火石灯笼",
+      "unlockHint": "通关星域一或已学 ≥ 120 词",
+      "anchors": [
+        {
+          "propId": "prop_lantern_nw",
+          "x": 366,
+          "y": 98,
+          "rxScale": 0.55
+        }
+      ]
+    },
+    {
+      "id": "prop_bookshelf_cabin",
+      "file": "prop_bookshelf_cabin_v1.webp",
+      "label": "词灵藏书亭",
+      "unlockHint": "词灵进化至 Lv.2（初一突破）",
+      "anchors": [
+        {
+          "propId": "prop_bookshelf_cabin",
+          "x": 182,
+          "y": 149,
+          "rxScale": 0.48
+        }
+      ]
+    },
+    {
+      "id": "prop_spring_flowers",
+      "file": "prop_spring_flowers_v1.webp",
+      "label": "净露星辉花",
+      "unlockHint": "净化 ≥ 10 个迷雾错词",
+      "anchors": [
+        {
+          "propId": "prop_spring_flowers",
+          "x": 354,
+          "y": 270,
+          "rxScale": 0.5
+        }
+      ]
+    },
+    {
+      "id": "prop_telescope_e",
+      "file": "prop_telescope_e_v1.webp",
+      "label": "星穹望远镜",
+      "unlockHint": "词灵进化至 Lv.3（初二跃迁）",
+      "anchors": [
+        {
+          "propId": "prop_telescope_e",
+          "x": 461,
+          "y": 224,
+          "rxScale": 0.48
+        }
+      ]
+    },
+    {
+      "id": "prop_astral_halo",
+      "file": "prop_astral_halo_v1.webp",
+      "label": "苍穹星辉环",
+      "unlockHint": "通关登峰终极殿或进化 Lv.4",
+      "anchors": [
+        {
+          "propId": "prop_astral_halo",
+          "x": 394,
+          "y": 118,
+          "rxScale": 0.5
+        }
+      ]
+    }
+  ],
+  "spirits": {
+    "pyrofox_1": {
+      "file": "pyrofox_lv1_v1.webp",
+      "frames": 8,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 145,
+      "isFloating": false,
+      "stillFrame": 5
+    },
+    "pyrofox_2": {
+      "file": "pyrofox_lv2_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": false,
+      "stillFrame": 0
+    },
+    "pyrofox_3": {
+      "file": "pyrofox_lv3_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": false,
+      "stillFrame": 0
+    },
+    "pyrofox_4": {
+      "file": "pyrofox_lv4_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": false,
+      "stillFrame": 0
+    },
+    "verdantstag_1": {
+      "file": "verdantstag_lv1_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": false,
+      "stillFrame": 0
+    },
+    "verdantstag_2": {
+      "file": "verdantstag_lv2_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": false,
+      "stillFrame": 0
+    },
+    "verdantstag_3": {
+      "file": "verdantstag_lv3_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": false,
+      "stillFrame": 0
+    },
+    "verdantstag_4": {
+      "file": "verdantstag_lv4_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": false,
+      "stillFrame": 0
+    },
+    "aquawhale_1": {
+      "file": "aquawhale_lv1_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": true,
+      "stillFrame": 0
+    },
+    "aquawhale_2": {
+      "file": "aquawhale_lv2_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": true,
+      "stillFrame": 0
+    },
+    "aquawhale_3": {
+      "file": "aquawhale_lv3_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": true,
+      "stillFrame": 0
+    },
+    "aquawhale_4": {
+      "file": "aquawhale_lv4_v1.webp",
+      "frames": 4,
+      "cellW": 64,
+      "cellH": 64,
+      "frameMs": 280,
+      "isFloating": true,
+      "stillFrame": 0
+    }
+  }
+}
